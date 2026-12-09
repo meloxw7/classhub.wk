@@ -7,6 +7,7 @@ import { notifyUsers } from './lib/notify';
 import { getJwtSecret } from './lib/env';
 import { logger } from './lib/logger';
 import { ensureAdminSchema } from './lib/admin';
+import { ensureAuthSchema } from './lib/authSchema';
 import { initRedis, closeRedis } from './lib/rateLimit';
 import { wsRateLimit } from './lib/rateLimit';
 import { cleanupExpiredTokens, cleanupOldAuditLogs } from './lib/cleanup';
@@ -288,20 +289,28 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   });
   ws.on('error', () => {});
 });
-server.listen(port, async () => {
-  logger.info(`ClassHub API em http://localhost:${port}`);
-  if (!process.env.AI_API_KEY)
-    logger.warn(
-      'Lumi (tutor IA) desativada: crie uma chave gratuita em https://aistudio.google.com, defina AI_API_KEY no .env do backend e reinicie.'
-    );
-  await initRedis();
-  ensureAdminSchema()
-    .then(() => logger.info('Conta de administrador verificada'))
-    .catch((error) => logger.error({ err: error }, 'Falha ao preparar conta de administrador'));
-  eventReminders();
-  setInterval(eventReminders, 30 * 60 * 1000);
-  setInterval(cleanupExpiredTokens, 60 * 60 * 1000);
-  setInterval(cleanupOldAuditLogs, 24 * 60 * 60 * 1000);
+async function start() {
+  await ensureAuthSchema();
+  server.listen(port, async () => {
+    logger.info(`ClassHub API em http://localhost:${port}`);
+    if (!process.env.AI_API_KEY)
+      logger.warn(
+        'Lumi (tutor IA) desativada: crie uma chave gratuita em https://aistudio.google.com, defina AI_API_KEY no .env do backend e reinicie.'
+      );
+    await initRedis();
+    ensureAdminSchema()
+      .then(() => logger.info('Conta de administrador verificada'))
+      .catch((error) => logger.error({ err: error }, 'Falha ao preparar conta de administrador'));
+    eventReminders();
+    setInterval(eventReminders, 30 * 60 * 1000);
+    setInterval(cleanupExpiredTokens, 60 * 60 * 1000);
+    setInterval(cleanupOldAuditLogs, 24 * 60 * 60 * 1000);
+  });
+}
+
+start().catch((error) => {
+  logger.error({ err: error }, 'Falha ao inicializar o esquema de autenticação');
+  process.exit(1);
 });
 
 async function shutdown() {
