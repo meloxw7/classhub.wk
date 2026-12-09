@@ -16,6 +16,7 @@
     "@types/dompurify": "^3.0.5",
     "@types/speakeasy": "^2.0.10",
     "bcryptjs": "^3.0.2",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "docx": "^9.8.1",
     "dompurify": "^3.4.17",
@@ -41,6 +42,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.3",
     "@types/jsdom": "^30.0.0",

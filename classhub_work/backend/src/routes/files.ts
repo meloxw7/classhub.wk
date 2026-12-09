@@ -17,7 +17,7 @@ async function userCanAccessFile(userId: string, filePath: string): Promise<bool
   ]);
   return checks.some((c) => c.rowCount && c.rowCount > 0);
 }
-router.get('/*', async (req: AuthRequest, res) => {
+router.get(/^\/(.+)$/, async (req: AuthRequest, res) => {
   const requestedPath = req.params[0] || '';
   const normalizedPath = requestedPath.replace(/\\/g, '/');
   const fullPath = path.resolve(uploadDir, normalizedPath);

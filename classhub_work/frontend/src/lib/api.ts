@@ -11,11 +11,38 @@ export function fileUrl(path: string) {
   return `${base}/api/files/${String(path).replace(/\\/g, '/')}`;
 }
 
+let csrfRequest: Promise<string> | null = null;
+let csrfToken: { value: string; validUntil: number } | undefined;
+
+export function getCsrfToken(): Promise<string> {
+  if (csrfToken && Date.now() < csrfToken.validUntil) return Promise.resolve(csrfToken.value);
+  csrfRequest ??= axios
+    .get<{ token: string }>(`${baseURL}/auth/csrf`, { withCredentials: true })
+    .then(({ data }) => {
+      csrfToken = { value: data.token, validUntil: Date.now() + 23 * 60 * 60 * 1000 };
+      return data.token;
+    })
+    .finally(() => {
+      csrfRequest = null;
+    });
+  return csrfRequest;
+}
+
+api.interceptors.request.use(async (config) => {
+  if (!['get', 'head', 'options'].includes(config.method ?? 'get')) {
+    config.headers.set('X-CSRF-Token', await getCsrfToken());
+  }
+  return config;
+});
+
 let refreshing: Promise<boolean> | null = null;
 
 async function tryRefresh(): Promise<boolean> {
   try {
-    await axios.post(`${baseURL}/auth/refresh`, {}, { withCredentials: true });
+    await axios.post(`${baseURL}/auth/refresh`, {}, {
+      withCredentials: true,
+      headers: { 'X-CSRF-Token': await getCsrfToken() },
+    });
     return true;
   } catch {
     return false;
@@ -48,7 +75,8 @@ api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const config = error.config as RetriableConfig | undefined;
-    if (error.response?.status === 401 && config && !config.retried) {
+    if (error.response?.status === 401 && config && !config.retried &&
+        !['/auth/login', '/auth/register'].includes(config.url ?? '')) {
       config.retried = true;
       const ok = await refreshSession();
       if (ok) {

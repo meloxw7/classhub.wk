@@ -35,9 +35,11 @@ export function setCsrfCookie(res: Response, token: string) {
 }
 
 export function ensureCsrfToken(req: Request, res: Response, next: NextFunction) {
-  if (!req.cookies?.[CSRF_COOKIE_NAME]) {
-    const token = generateCsrfToken();
+  if (req.method === 'GET' && req.path === '/api/auth/csrf') {
+    const existingToken = getCsrfToken(req);
+    const token = existingToken || generateCsrfToken();
     setCsrfCookie(res, token);
+    res.locals.csrfToken = token;
   }
   next();
 }

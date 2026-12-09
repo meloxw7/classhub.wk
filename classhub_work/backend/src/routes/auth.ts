@@ -13,6 +13,10 @@ import { validatePasswordPolicy } from '../lib/passwordPolicy';
 
 const router = Router();
 
+router.get('/csrf', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ token: res.locals.csrfToken });
+});
+
 const INSTITUTIONS: Record<string, string> = {
   NASSAU14: 'Uninassau Boa Viagem',
   CZC14: 'Colégio Zuleide Constantino',

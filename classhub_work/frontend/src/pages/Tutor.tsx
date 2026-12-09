@@ -12,7 +12,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import { apiBaseURL, refreshSession } from '../lib/api';
+import { apiBaseURL, getCsrfToken, refreshSession } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../components/Toast';
 
@@ -32,13 +32,13 @@ const SUGGESTIONS = [
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.txt,.md,.docx';
 
 async function authFetch(url: string, init: RequestInit): Promise<Response> {
-  const res = await fetch(url, init);
-  if (res.status !== 401) return res;
-  const token = await refreshSession();
-  if (!token) throw new Error('Sessão expirada. Entre novamente.');
   const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${token}`);
-  return fetch(url, { ...init, headers });
+  headers.set('X-CSRF-Token', await getCsrfToken());
+  const options: RequestInit = { ...init, headers, credentials: 'include' };
+  const res = await fetch(url, options);
+  if (res.status !== 401) return res;
+  if (!(await refreshSession())) throw new Error('Sessão expirada. Entre novamente.');
+  return fetch(url, options);
 }
 
 async function streamTutor(
