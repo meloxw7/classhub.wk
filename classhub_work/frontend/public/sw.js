@@ -1,4 +1,4 @@
-const CACHE = 'classhub-v3';
+const CACHE = 'classhub-v4';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -13,7 +13,8 @@ self.addEventListener('activate', (e) =>
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
-  if (new URL(e.request.url).origin !== self.location.origin) return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   e.respondWith(
     fetch(e.request)
