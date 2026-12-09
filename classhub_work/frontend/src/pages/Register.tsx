@@ -31,6 +31,10 @@ export default function Register() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    if (password.length < 12) {
+      setError('Use pelo menos 12 caracteres na senha.');
+      return;
+    }
     if (password !== confirmPassword) {
       setError('As senhas não conferem.');
       return;
@@ -60,7 +64,11 @@ export default function Register() {
       });
       navigate('/', { replace: true });
     } catch (e: any) {
-      setError(e.response?.data?.message || 'Não foi possível criar sua conta.');
+      setError(
+        e.response?.data?.message ||
+          (e.response ? 'O serviço de cadastro está indisponível. Tente novamente em instantes.'
+            : 'Não foi possível conectar ao ClassHub. Verifique a conexão e tente novamente.')
+      );
     } finally {
       setLoading(false);
     }
@@ -179,7 +187,7 @@ export default function Register() {
               <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                minLength={6}
+                minLength={12}
                 required
               />
             </div>

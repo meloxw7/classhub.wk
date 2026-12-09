@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import type { PoolClient } from 'pg';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { pool } from '../lib/db';
@@ -50,7 +51,8 @@ function clearAuthCookies(res: Response) {
 
 async function issueSession(
   user: { id: string; name: string; email: string; role: string; twoFactorEnabled?: boolean },
-  remember = false
+  remember = false,
+  db: Pick<PoolClient, 'query'> = pool
 ) {
   const token = jwt.sign(
     { id: user.id, name: user.name, email: user.email, role: user.role, twoFactorEnabled: user.twoFactorEnabled },
@@ -59,7 +61,7 @@ async function issueSession(
   );
   const refreshToken = generateToken();
   const ttl = remember ? '30 days' : '1 day';
-  await pool.query(
+  await db.query(
     `INSERT INTO refresh_tokens(user_id, token_hash, expires_at) VALUES($1, $2, NOW() + INTERVAL '${ttl}')`,
     [user.id, hashToken(refreshToken)]
   );
@@ -98,8 +100,11 @@ async function isLockedOut(email: string, ip: string): Promise<{ locked: boolean
   return { locked: false };
 }
 
-async function auditLog(userId: string | null, action: string, metadata: object, ip: string, userAgent: string | undefined) {
-  await pool.query(
+async function auditLog(
+  userId: string | null, action: string, metadata: object, ip: string, userAgent: string | undefined,
+  db: Pick<PoolClient, 'query'> = pool
+) {
+  await db.query(
     'INSERT INTO audit_logs(user_id, action, metadata, ip, user_agent) VALUES($1, $2, $3, $4, $5)',
     [userId, action, JSON.stringify(metadata), ip, userAgent || null]
   );
@@ -199,7 +204,6 @@ router.post('/register', validate(registerSchema), async (req, res) => {
 
   const hash = await bcrypt.hash(password, 10);
   const client = await pool.connect();
-  let u: any;
   try {
     await client.query('BEGIN');
     const r = await client.query(
@@ -208,27 +212,24 @@ router.post('/register', validate(registerSchema), async (req, res) => {
        RETURNING id,name,email,role,course,semester,ra,institution,username`,
       [name, normalizedEmail, hash, normalizedRole, course, semester, ra, resolvedInstitution, finalUsername]
     );
-    u = r.rows[0];
+    const user = r.rows[0];
     if (normalizedRole === 'PROFESSOR') {
       await client.query('INSERT INTO subjects(name,professor_id) VALUES($1,$2)', [
         subjectName,
-        u.id,
+        user.id,
       ]);
     }
+    const session = await issueSession(user, true, client);
+    await auditLog(user.id, 'REGISTER', { role: user.role }, req.ip || 'unknown', req.headers['user-agent'], client);
     await client.query('COMMIT');
+    setAuthCookies(res, session.token, session.refreshToken, true);
+    res.status(201).json({ user: { ...user, twoFactorEnabled: false } });
   } catch (error) {
     await client.query('ROLLBACK');
-    client.release();
     throw error;
+  } finally {
+    client.release();
   }
-  client.release();
-
-  const session = await issueSession(u, true);
-  setAuthCookies(res, session.token, session.refreshToken, true);
-  const ip = req.ip || 'unknown';
-  const userAgent = req.headers['user-agent'];
-  await auditLog(u.id, 'REGISTER', { role: u.role }, ip, userAgent);
-  res.status(201).json({ user: { ...u, twoFactorEnabled: false } });
 });
 
 router.post('/refresh', async (req, res) => {
