@@ -122,8 +122,8 @@ export default function Profile() {
       return;
     }
 
-    if (passwords.next.length < 6) {
-      toast.error('A nova senha deve ter pelo menos 6 caracteres.');
+    if (passwords.next.length < 12) {
+      toast.error('A nova senha deve ter pelo menos 12 caracteres.');
       return;
     }
 

@@ -33,8 +33,8 @@ export default function ResetPassword() {
       }
       return;
     }
-    if (password.length < 6) {
-      setError('A nova senha deve ter pelo menos 6 caracteres.');
+    if (password.length < 12) {
+      setError('A nova senha deve ter pelo menos 12 caracteres.');
       return;
     }
     if (password !== confirm) {

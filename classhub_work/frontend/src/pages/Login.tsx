@@ -1,11 +1,12 @@
 import { FormEvent, useState } from 'react';
 import { ArrowRight, GraduationCap, Loader2, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
-import { Navigate, Link } from 'react-router-dom';
+import { Navigate, Link, useLocation } from 'react-router-dom';
 import PasswordInput from '../components/PasswordInput';
 
 export default function Login() {
   const { user, login } = useAuth();
+  const { state } = useLocation();
   const [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
     [remember, setRemember] = useState(true),
@@ -14,7 +15,9 @@ export default function Login() {
   const [needsCode, setNeedsCode] = useState(false);
   const [code, setCode] = useState('');
 
-  if (user) return <Navigate to="/" replace />;
+  const from = state?.from;
+  const destination = typeof from === 'string' && /^\/(?![/\\])/.test(from) ? from : '/';
+  if (user) return <Navigate to={destination} replace />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();

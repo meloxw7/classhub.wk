@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   BookOpen,
@@ -35,6 +35,23 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const closeMenuButton = useRef<HTMLButtonElement>(null);
+
+  function closeMenu() {
+    setOpen(false);
+    menuTrigger.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    closeMenuButton.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeMenu();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
   const [unread, setUnread] = useState(0);
   const [dark, setDark] = useState(
     () =>
@@ -121,7 +138,7 @@ export default function Layout() {
               <div className="text-[11px] text-slate-400">Portal acadêmico</div>
             </div>
           </div>
-          <button type="button" aria-label="Fechar menu lateral" title="Fechar menu" className="grid size-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-violet-800 dark:hover:bg-violet-950 dark:hover:text-violet-200 md:hidden" onClick={() => setOpen(false)}>
+          <button ref={closeMenuButton} type="button" aria-label="Fechar menu lateral" title="Fechar menu" className="grid size-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-violet-800 dark:hover:bg-violet-950 dark:hover:text-violet-200 md:hidden" onClick={closeMenu}>
             <X size={19} aria-hidden="true" />
           </button>
         </div>
@@ -212,7 +229,7 @@ export default function Layout() {
       </aside>
       <main className="md:ml-72 min-h-screen">
         <header className="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 dark:border-slate-800 px-4 md:px-8 py-4 flex items-center gap-4">
-          <button type="button" className="md:hidden" aria-label="Abrir menu lateral" aria-expanded={open} aria-controls="classhub-sidebar" onClick={() => setOpen(true)}>
+          <button ref={menuTrigger} type="button" className="md:hidden" aria-label="Abrir menu lateral" aria-expanded={open} aria-controls="classhub-sidebar" onClick={() => setOpen(true)}>
             <Menu />
           </button>
           <h1 className="min-w-0 truncate text-base font-semibold">{pageTitle}</h1>

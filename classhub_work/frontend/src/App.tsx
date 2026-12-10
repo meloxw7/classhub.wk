@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import Layout from './components/Layout';
 import Login from './pages/Login';
@@ -36,7 +36,8 @@ import { ConfirmProvider } from './components/ConfirmDialog';
 import ErrorBoundary from './components/ErrorBoundary';
 function Private() {
   const { user } = useAuth();
-  if (!user) return <Navigate to="/login" replace />;
+  const { pathname, search, hash } = useLocation();
+  if (!user) return <Navigate to="/login" state={{ from: pathname + search + hash }} replace />;
   return <Layout />;
 }
 function RequireRole({ role, children }: { role: string; children: ReactElement }) {
