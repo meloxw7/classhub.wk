@@ -716,88 +716,74 @@ export function Notes() {
   const [subjectId, setSubjectId] = useState('');
   const [content, setContent] = useState('');
   const [saved, setSaved] = useState('');
-  const [hydratedFor, setHydratedFor] = useState<string | null>(null);
-  const draftKey = userId && subjectId ? `classhub_note_${userId}_${subjectId}` : null;
+  const [snapshot, setSnapshot] = useState<{ key: string; content: string; updatedAt: string | null } | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const draftKey = userId && subjectId ? 'classhub_note_' + userId + '_' + subjectId : null;
 
   useEffect(() => {
-    async function loadSubjects() {
-      try {
-        const response = await api.get('/subjects');
-
-        setSubjects(response.data);
-
-        if (response.data[0]) {
-          setSubjectId(response.data[0].id);
-        }
-      } catch (error) {
-        console.error('Erro ao carregar disciplinas:', error);
-        toast.error('Não foi possível carregar as disciplinas.');
-      }
-    }
-
-    loadSubjects();
+    api.get('/subjects').then(({ data }) => {
+      setSubjects(data);
+      setSubjectId(data[0]?.id ?? '');
+    }).catch(() => toast.error('Não foi possível carregar as disciplinas.'));
   }, [toast]);
 
   useEffect(() => {
     if (!draftKey) return;
-
-    let mounted = true;
-    setHydratedFor(null);
-
-    async function loadNote() {
-      const local = localStorage.getItem(draftKey!);
-
-      if (local !== null) {
-        setContent(local);
-
-        if (mounted) {
-          setHydratedFor(draftKey);
-        }
-      }
-
-      try {
-        const response = await api.get(`/notes/${subjectId}`);
-
-        if (!mounted) return;
-
-        if (local === null) {
-          setContent(response.data.content || '');
-          setHydratedFor(draftKey);
-        }
-      } catch (error) {
-        console.error('Erro ao carregar nota:', error);
-      }
-    }
-
-    loadNote();
-
-    return () => {
-      mounted = false;
-    };
+    let active = true;
+    let local: string | null = null;
+    try { local = localStorage.getItem(draftKey); } catch {}
+    setContent(local ?? '');
+    setConflict(false);
+    setSaved('Carregando…');
+    api.get('/notes/' + subjectId).then(({ data }) => {
+      if (!active) return;
+      const serverContent = data.content ?? '';
+      setSnapshot({ key: draftKey, content: serverContent, updatedAt: data.updated_at ?? null });
+      setContent(local ?? serverContent);
+      setConflict(local !== null && local !== serverContent);
+      setSaved(local !== null && local !== serverContent ? 'Versões diferentes' : 'Sincronizado');
+      setLoadedKey(draftKey);
+    }).catch(() => {
+      if (!active) return;
+      setSnapshot(null);
+      setSaved('Sem conexão com o servidor');
+      setLoadedKey(draftKey);
+    });
+    return () => { active = false; };
   }, [subjectId, draftKey]);
 
   useEffect(() => {
-    if (!draftKey || hydratedFor !== draftKey) {
-      return;
-    }
+    if (!draftKey || loadedKey !== draftKey) return;
+    try { localStorage.setItem(draftKey, content); } catch {}
+    if (conflict || snapshot?.key !== draftKey || snapshot.content === content) return;
 
-    localStorage.setItem(draftKey, content);
-
-    const timer = setTimeout(() => {
-      api
-        .put(`/notes/${subjectId}`, {
-          content,
-        })
-        .then(() => {
-          setSaved('Salvo automaticamente');
-        })
-        .catch(() => {
-          setSaved('Salvo localmente; aguardando conexão');
-        });
+    let active = true;
+    const timer = setTimeout(async () => {
+      setSaved('Salvando…');
+      try {
+        const { data } = await api.put('/notes/' + subjectId, { content, baseUpdatedAt: snapshot.updatedAt });
+        if (!active) return;
+        setSnapshot({ key: draftKey, content: data.content, updatedAt: data.updated_at });
+        setSaved('Sincronizado');
+      } catch (error: any) {
+        if (!active) return;
+        if (error.response?.status === 409) {
+          const data = error.response.data;
+          setSnapshot({ key: draftKey, content: data.content, updatedAt: data.updated_at ?? null });
+          setConflict(true);
+          setSaved('Versões diferentes');
+        } else {
+          setSaved('Salvo neste aparelho');
+        }
+      }
     }, 800);
 
-    return () => clearTimeout(timer);
-  }, [content, subjectId, hydratedFor, draftKey]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [content, subjectId, loadedKey, draftKey, snapshot, conflict]);
 
   function pdf() {
     const windowPrint = window.open('', '_blank');
@@ -846,13 +832,30 @@ export function Notes() {
 
         <textarea
           className="input min-h-[480px]"
+          disabled={!draftKey || loadedKey !== draftKey}
+          aria-label="Anotações da disciplina"
           placeholder="Digite suas anotações..."
           value={content}
           onChange={(e) => setContent(e.target.value)}
         />
 
         <div className="flex flex-wrap justify-between items-center mt-4 gap-2">
-          <span className="text-xs text-green-600">{saved || 'Sincronização ativada'}</span>
+                    <span className="muted text-xs" role="status">{saved}</span>
+          {conflict && snapshot?.key === draftKey && (
+            <div className="w-full space-y-2 rounded-xl border p-3">
+              <p className="text-sm font-semibold">Escolha qual versão manter</p>
+              <details className="text-sm">
+                <summary>Ver anotação do servidor</summary>
+                <p className="whitespace-pre-wrap">{snapshot?.content}</p>
+              </details>
+              <button type="button" className="btn-secondary mr-2" onClick={() => {
+                setContent(snapshot?.content ?? '');
+                setConflict(false);
+                setSaved('Sincronizado');
+              }}>Usar versão do servidor</button>
+              <button type="button" className="btn-secondary" onClick={() => setConflict(false)}>Manter versão deste aparelho</button>
+            </div>
+          )}
 
           <button className="btn-secondary" onClick={pdf}>
             <Download size={16} />
