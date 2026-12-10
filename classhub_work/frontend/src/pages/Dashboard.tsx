@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  BookOpen,
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
   ClipboardCheck,
   Clock,
   FileWarning,
@@ -224,30 +226,90 @@ export default function Dashboard() {
   if (isStudent) {
     const nextStudy = study.find((subject) => subject.completed > 0 && subject.completed < subject.total)
       ?? study.find((subject) => subject.completed < subject.total);
+    const progress = nextStudy ? Math.round(nextStudy.completed / nextStudy.total * 100) : 0;
+    const dueDate = nextUp ? new Date(nextUp.due_date) : null;
+    const nextSubject = subjects.find((subject) => subject.id === nextUp?.subject_id);
     return (
-      <div className="space-y-5">
-        <section className="card border-violet-200 bg-violet-50 p-6 dark:border-violet-900 dark:bg-violet-950/30">
-          <h2 className="section-title">Próxima entrega</h2>
-          {loading ? <Skeleton className="mt-3 h-12" /> : nextUp ? (
-            <>
-              <p className="mt-2 text-lg font-semibold">{nextUp.title}</p>
-              <p className="muted">Prazo {new Date(nextUp.due_date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
-              <Link className="btn-primary mt-4" to="/trabalhos">Ver trabalhos <ArrowRight size={16} /></Link>
-            </>
-          ) : <p className="muted mt-2">Nenhuma entrega pendente com prazo futuro.</p>}
+      <div className="mx-auto max-w-6xl space-y-6">
+        <section className="relative isolate overflow-hidden rounded-3xl bg-violet-950 px-6 py-7 text-white shadow-lg shadow-violet-950/10 sm:px-8 sm:py-9">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,_#6d28d9,_transparent_65%)]" />
+          <div className="grid items-center gap-7 lg:grid-cols-[1fr_22rem]">
+            <header>
+              <p className="mb-3 flex items-center gap-2 text-sm capitalize text-violet-200">
+                <CalendarDays size={16} aria-hidden="true" /> {fullDate}
+              </p>
+              <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+                {greeting()}, {user?.name?.split(' ')[0]}
+              </h2>
+              {!loading && <p className="mt-3 text-sm text-violet-100">
+                {pending.length === 1 ? '1 tarefa com entrega pela frente' : `${pending.length} tarefas com entrega pela frente`}
+                {overdue.length > 0 && <Link to="/trabalhos" className="ml-2 font-semibold underline underline-offset-4">
+                  · {overdue.length} {overdue.length === 1 ? 'atrasada' : 'atrasadas'}
+                </Link>}
+              </p>}
+            </header>
+            <div className="rounded-2xl border border-white/20 bg-white/10 p-4 sm:p-5">
+              <h3 className="text-sm font-semibold text-violet-100">Próxima entrega</h3>
+              {loading ? <Skeleton className="mt-3 h-12" /> : nextUp && dueDate ? (
+                <div className="mt-3 flex items-center gap-3">
+                  <div aria-hidden="true" className="grid h-14 w-14 shrink-0 place-content-center rounded-xl bg-white text-center text-violet-950">
+                    <span className="text-xl font-bold leading-none">{dueDate.getDate()}</span>
+                    <span className="mt-1 text-[11px] font-semibold uppercase">{dueDate.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</span>
+                  </div>
+                  <div className="min-w-0 grow">
+                    <p className="break-words text-base font-semibold">{nextUp.title}</p>
+                    <p className="mt-1 text-xs text-violet-200">{nextSubject?.name && `${nextSubject.name} · `}{dueDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
+                  </div>
+                  <Link className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" to="/trabalhos" aria-label="Ver trabalhos">
+                    <ArrowRight size={18} />
+                  </Link>
+                </div>
+              ) : <p className="mt-2 text-sm text-violet-100">Nenhuma entrega agendada.</p>}
+            </div>
+          </div>
         </section>
-        <div className="grid gap-5 lg:grid-cols-2">
-          <section className="card p-6">
-            <h2 className="section-title">Continuar estudando</h2>
-            {nextStudy && <p className="muted mt-2">{nextStudy.name} · {nextStudy.completed} de {nextStudy.total} materiais concluídos</p>}
-            <Link className="btn-secondary mt-4" to={nextStudy ? `/disciplinas/${nextStudy.id}` : "/materiais"}>Abrir materiais <ArrowRight size={16} /></Link>
+
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
+          <section className="card p-5 sm:p-6">
+            <h3 className="flex items-center gap-3 text-lg font-bold">
+              <span className="grid h-10 w-10 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300"><BookOpen size={20} aria-hidden="true" /></span>
+              Continuar estudando
+            </h3>
+            {loading ? <Skeleton className="mt-5 h-20" /> : nextStudy ? (
+              <div className="mt-5 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/65">
+                <p className="font-semibold">{nextStudy.name}</p>
+                <div className="mb-2 mt-3 flex justify-between gap-3 text-sm">
+                  <span className="muted">{nextStudy.completed} de {nextStudy.total} materiais concluídos</span>
+                  <span className="font-semibold text-violet-700 dark:text-violet-300">{progress}%</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-violet-100 dark:bg-slate-700" role="progressbar" aria-label="Progresso dos materiais" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full rounded-full bg-violet-600" style={{ width: `${progress}%` }} />
+                </div>
+              </div>
+            ) : <p className="muted mt-4 text-sm">Nenhum material pendente no momento.</p>}
+            <Link className="btn-primary mt-5" to={nextStudy ? `/disciplinas/${nextStudy.id}` : '/materiais'}>
+              {nextStudy ? 'Retomar disciplina' : 'Abrir materiais'} <ArrowRight size={16} />
+            </Link>
           </section>
-          <section className="card p-6">
-            <h2 className="section-title">Minhas disciplinas</h2>
-            {loading ? <Skeleton className="mt-3 h-12" /> : subjects.length ? (
-              <ul className="mt-3 space-y-2">{subjects.slice(0, 4).map((subject) => <li key={subject.id}><Link className="hover:underline" to={`/disciplinas/${subject.id}`}>{subject.name}</Link></li>)}</ul>
-            ) : <p className="muted mt-2">Nenhuma disciplina disponível.</p>}
-            <Link className="btn-secondary mt-4" to="/disciplinas">Ver disciplinas <ArrowRight size={16} /></Link>
+
+          <section className="card p-5 sm:p-6">
+            <h3 className="text-lg font-bold">Minhas disciplinas</h3>
+            {loading ? <Skeleton className="mt-4 h-12" /> : subjects.length ? (
+              <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+                {subjects.slice(0, 4).map((subject) => (
+                  <li key={subject.id}>
+                    <Link to={`/disciplinas/${subject.id}`} className="group flex items-center gap-3 rounded-lg px-1 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/65">
+                      <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-100 text-xs font-bold text-violet-700 dark:bg-violet-950 dark:text-violet-300">{initials(subject.name)}</span>
+                      <span className="min-w-0 grow break-words text-sm font-semibold">{subject.name}</span>
+                      <ChevronRight size={16} className="shrink-0 text-slate-400 group-hover:text-violet-500" aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="muted mt-3 text-sm">Nenhuma disciplina disponível.</p>}
+            <Link className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300" to="/disciplinas">
+              Ver todas <ArrowRight size={14} />
+            </Link>
           </section>
         </div>
       </div>

@@ -216,12 +216,16 @@ export default function Layout() {
           <button className="md:hidden" onClick={() => setOpen(true)}>
             <Menu />
           </button>
-          <div>
-            <h1 className="font-bold text-lg">Olá, {user?.name?.split(' ')[0]} 👋</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Tudo organizado em um só lugar.
-            </p>
-          </div>
+          {location.pathname === '/' && user?.role === 'ALUNO' ? (
+            <h1 className="text-base font-semibold">Visão geral</h1>
+          ) : (
+            <div>
+              <h1 className="font-bold text-lg">Olá, {user?.name?.split(' ')[0]} 👋</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Tudo organizado em um só lugar.
+              </p>
+            </div>
+          )}
           <div className="ml-auto flex items-center gap-2">
             <button
               onClick={openCommandPalette}
