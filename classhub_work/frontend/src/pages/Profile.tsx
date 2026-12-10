@@ -1,3 +1,4 @@
+import { meetsPasswordPolicy, passwordRequirement } from '../lib/passwordPolicy';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Pencil, Save, ShieldCheck, UserRound, Building2 } from 'lucide-react';
 
@@ -122,8 +123,8 @@ export default function Profile() {
       return;
     }
 
-    if (passwords.next.length < 12) {
-      toast.error('A nova senha deve ter pelo menos 12 caracteres.');
+    if (!meetsPasswordPolicy(passwords.next)) {
+      toast.error(passwordRequirement);
       return;
     }
 

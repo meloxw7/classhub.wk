@@ -1,3 +1,4 @@
+import { meetsPasswordPolicy, passwordRequirement } from '../lib/passwordPolicy';
 import { FormEvent, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { KeyRound, Loader2, Mail } from 'lucide-react';
@@ -33,8 +34,8 @@ export default function ResetPassword() {
       }
       return;
     }
-    if (password.length < 12) {
-      setError('A nova senha deve ter pelo menos 12 caracteres.');
+    if (!meetsPasswordPolicy(password)) {
+      setError(passwordRequirement);
       return;
     }
     if (password !== confirm) {

@@ -1,3 +1,4 @@
+import { meetsPasswordPolicy, passwordRequirement } from '../lib/passwordPolicy';
 import { FormEvent, useState } from 'react';
 import { GraduationCap, Loader2, ShieldCheck, UserRound, Building2, Mail, BookOpen, IdCard, CalendarDays, AtSign } from 'lucide-react';
 import { Navigate, Link, useNavigate } from 'react-router-dom';
@@ -31,8 +32,8 @@ export default function Register() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
-    if (password.length < 12) {
-      setError('Use pelo menos 12 caracteres na senha.');
+    if (!meetsPasswordPolicy(password)) {
+      setError(passwordRequirement);
       return;
     }
     if (password !== confirmPassword) {
@@ -184,11 +185,11 @@ export default function Register() {
           <div className="grid grid-cols-2 gap-3 mb-4">
             <div>
               <label className="label">Senha</label>
-              <p className="muted mb-2 text-xs">Use pelo menos 12 caracteres. Misture maiúsculas, minúsculas, números e símbolos.</p>
+              <p className="muted mb-2 text-xs">{passwordRequirement}</p>
               <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                minLength={12}
+                minLength={8}
                 required
               />
             </div>

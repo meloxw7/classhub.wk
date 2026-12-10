@@ -11,7 +11,7 @@ export const loginSchema = z.object({
 export const registerSchema = z.object({
   name: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres').max(120),
   email: z.string().email('E-mail inválido'),
-  password: z.string().min(12, 'Senha deve ter pelo menos 12 caracteres'),
+  password: z.string(),
   role: z.enum(['ALUNO', 'PROFESSOR']),
   username: z.string().regex(/^[a-z0-9_]{3,20}$/, 'Usuário: 3-20 chars, lowercase, números, _').optional(),
   course: z.string().max(120).optional(),
@@ -24,7 +24,7 @@ export const registerSchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Senha atual obrigatória'),
-  newPassword: z.string().min(12, 'Nova senha deve ter pelo menos 12 caracteres'),
+  newPassword: z.string(),
 });
 
 export const profileUpdateSchema = z.object({
@@ -98,7 +98,7 @@ export const forgotPasswordSchema = z.object({
 
 export const resetPasswordSchema = z.object({
   token: z.string().min(1, 'Token obrigatório'),
-  newPassword: z.string().min(12, 'Nova senha deve ter pelo menos 12 caracteres'),
+  newPassword: z.string(),
 });
 
 export const twoFactorVerifySchema = z.object({
