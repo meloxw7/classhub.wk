@@ -969,7 +969,7 @@ export function Agenda() {
     setSending(true);
 
     try {
-      await api.post('/events', form);
+      await api.post('/events', { ...form, eventDate: new Date(form.eventDate).toISOString() });
 
       setForm((current) => ({
         ...current,
@@ -1105,6 +1105,14 @@ export function Agenda() {
                     })}
                   </p>
 
+                  {event.source_assignment_id && (
+                    <Link className="btn-secondary mt-3" to={'/trabalhos#trabalho-' + event.source_assignment_id}>Abrir trabalho</Link>
+                  )}
+                  {event.source_material_id && event.subject_id && (
+                    <Link className="btn-secondary mt-3" to={'/disciplinas/' + event.subject_id + '#material-' + event.source_material_id}>
+                      Abrir material
+                    </Link>
+                  )}
                   {(event.author_id === user?.id || user?.is_admin) && (
                     <button
                       className="btn-danger w-full mt-3 !py-1.5 text-xs"
