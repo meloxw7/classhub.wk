@@ -59,7 +59,7 @@ export function refreshSession(): Promise<boolean> {
   });
 }
 
-export async function downloadCsv(path: string, filename: string): Promise<void> {
+export async function downloadFile(path: string, filename: string): Promise<void> {
   const r = await api.get(path, { responseType: 'blob' });
   const url = URL.createObjectURL(r.data);
   const link = document.createElement('a');
@@ -70,6 +70,8 @@ export async function downloadCsv(path: string, filename: string): Promise<void>
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export { downloadFile as downloadCsv };
 
 type RetriableConfig = InternalAxiosRequestConfig & { retried?: boolean };
 

@@ -21,7 +21,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 
-import { api, fileUrl } from '../lib/api';
+import { api, downloadFile, fileUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { enableNotifications } from '../lib/pwa';
 import { useToast } from '../components/Toast';
@@ -791,7 +791,18 @@ export function Notes() {
     };
   }, [content, subjectId, loadedKey, draftKey, snapshot, conflict]);
 
-  function pdf() {
+  const disciplineName = subjects.find((subject) => subject.id === subjectId)?.name ?? 'Bloco de notas';
+  const canDownload = Boolean(draftKey && snapshot?.key === draftKey && snapshot?.content === content && !conflict);
+
+  async function exportNotes() {
+    try {
+      await downloadFile('/notes/' + subjectId + '/pdf', 'classhub-anotacoes.pdf');
+    } catch {
+      toast.error('Não foi possível exportar as anotações.');
+    }
+  }
+
+  function printNotes() {
     const windowPrint = window.open('', '_blank');
 
     if (!windowPrint) return;
@@ -803,7 +814,9 @@ export function Notes() {
         </head>
 
         <body style="font-family:Arial;padding:40px">
-          <h1>ClassHub — Bloco de notas</h1>
+                    <h1>ClassHub — Bloco de notas</h1>
+          <h2>${disciplineName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</h2>
+          <p>${new Date().toLocaleDateString('pt-BR')}</p>
           <p>
             ${content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>')}
           </p>
@@ -863,9 +876,13 @@ export function Notes() {
             </div>
           )}
 
-          <button className="btn-secondary" onClick={pdf}>
+                    <button type="button" className="btn-secondary" onClick={printNotes} disabled={!draftKey || loadedKey !== draftKey}>
+            Imprimir
+          </button>
+          <button type="button" className="btn-secondary" onClick={exportNotes} disabled={!canDownload}
+            title={canDownload ? undefined : 'Sincronize a nota antes de exportar'}>
             <Download size={16} />
-            Exportar / imprimir PDF
+            Exportar PDF
           </button>
         </div>
       </div>
