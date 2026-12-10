@@ -1322,6 +1322,7 @@ export function Assignments() {
   const [sending, setSending] = useState(false);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
+  const [statusFilter, setStatusFilter] = useState('');
   const [subs, setSubs] = useState<any[]>([]);
   const [grading, setGrading] = useState<any>(null);
   const [gradeForm, setGradeForm] = useState({
@@ -1494,16 +1495,38 @@ export function Assignments() {
     }
   }
 
+  const assignments = items.map((assignment) => {
+    const due = new Date(assignment.due_date);
+    const late = !assignment.submission_id && due.getTime() < Date.now();
+    const status = assignment.score != null ? 'Corrigido' : assignment.submission_id ? 'Enviado' : late ? 'Atrasado' : 'Pendente';
+    return { assignment, due, late, status };
+  });
+  const visibleAssignments = assignments.filter(({ status }) =>
+    user?.role !== 'ALUNO' || !statusFilter || status === statusFilter
+  );
+
   return (
     <Shell title="Trabalhos" desc="Entregas, correções, notas e feedback.">
+      {user?.role === 'ALUNO' && (
+        <label className="mb-4 block max-w-xs text-sm">
+          Situação da entrega
+          <select className="input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="">Todos os trabalhos</option>
+            <option value="Pendente">Pendentes</option>
+            <option value="Atrasado">Atrasados</option>
+            <option value="Enviado">Enviados</option>
+            <option value="Corrigido">Corrigidos</option>
+          </select>
+        </label>
+      )}
+      {!loading && statusFilter && items.length > 0 && !visibleAssignments.length && (
+        <EmptyState icon={ClipboardCheck} title="Nenhum trabalho neste filtro" text="Selecione outra situação para ver mais trabalhos." />
+      )}
       <div className="grid md:grid-cols-2 gap-4">
         {loading && Array.from({ length: 2 }).map((_, index) => <SkeletonCard key={index} />)}
 
         {!loading &&
-          items.map((assignment) => {
-            const due = new Date(assignment.due_date);
-            const late = !assignment.submission_id && due.getTime() < Date.now();
-            const status = assignment.score != null ? 'Corrigido' : assignment.submission_id ? 'Enviado' : late ? 'Atrasado' : 'Pendente';
+          visibleAssignments.map(({ assignment, due, late, status }) => {
             const statusTone = assignment.submission_id
               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
               : late ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
@@ -1534,6 +1557,7 @@ export function Assignments() {
                   {assignment.submission_id && (
                     <>
                       <p className="muted mt-1">Versão {assignment.submission_version} · {assignment.file_name}</p>
+                      {assignment.submitted_at && <p className="muted text-xs">Recebido em {new Date(assignment.submitted_at).toLocaleString('pt-BR')}</p>}
                       <SubmissionHistory submissionId={assignment.submission_id} version={assignment.submission_version} />
                     </>
                   )}
