@@ -879,6 +879,9 @@ export function Agenda() {
   const [subjects, setSubjects] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
   const [selectedDate, setSelectedDate] = useState(() => dayKey(new Date()));
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [agendaSubject, setAgendaSubject] = useState('');
+  const [agendaType, setAgendaType] = useState('');
 
   const [form, setForm] = useState({
     subjectId: '',
@@ -977,7 +980,16 @@ export function Agenda() {
     }
   }
 
-  const dayEvents = items.filter((event) => dayKey(new Date(event.event_date)) === selectedDate);
+  const visibleEvents = items.filter((event) =>
+    (!agendaSubject || event.subject_id === agendaSubject) && (!agendaType || event.type === agendaType)
+  );
+  const dayEvents = visibleEvents.filter((event) => dayKey(new Date(event.event_date)) === selectedDate);
+
+  function moveDay(offset: number) {
+    const date = new Date(selectedDate + 'T12:00:00');
+    date.setDate(date.getDate() + offset);
+    setSelectedDate(dayKey(date));
+  }
 
   async function remove(id: string, title: string) {
     const ok = await confirm({
@@ -1004,16 +1016,42 @@ export function Agenda() {
       title="Agenda acadêmica"
       desc="Provas, prazos e eventos. Marcações de alunos são individuais; professores escolhem os destinatários."
     >
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="flex min-w-32 flex-1 flex-col gap-1 text-sm">
+          Disciplina
+          <select className="input" value={agendaSubject} onChange={(event) => setAgendaSubject(event.target.value)}>
+            <option value="">Todas as disciplinas</option>
+            {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+          </select>
+        </label>
+        <label className="flex min-w-32 flex-1 flex-col gap-1 text-sm">
+          Tipo de evento
+          <select className="input" value={agendaType} onChange={(event) => setAgendaType(event.target.value)}>
+            <option value="">Todos os tipos</option>
+            {Array.from(new Set<string>(items.map((event) => event.type))).map((type) =>
+              <option key={type} value={type}>{type}</option>
+            )}
+          </select>
+        </label>
+        <button type="button" className="btn-secondary lg:hidden" aria-expanded={showCalendar}
+          aria-controls="agenda-month" onClick={() => setShowCalendar(!showCalendar)}>
+          {showCalendar ? 'Ocultar calendário' : 'Calendário mensal'}
+        </button>
+      </div>
       <div className="grid lg:grid-cols-3 gap-4 items-start">
-        <div className="lg:col-span-2 card p-5">
+        <div id="agenda-month" className={showCalendar ? 'lg:col-span-2 card p-5' : 'hidden lg:block lg:col-span-2 card p-5'}>
           {loading ? (
             <Skeleton className="h-80 w-full" />
           ) : (
-            <Calendar events={items} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
+            <Calendar events={visibleEvents} selectedDate={selectedDate} onSelectDate={setSelectedDate} />
           )}
         </div>
 
         <div className="card p-5">
+          <div className="mb-4 flex flex-wrap gap-2 lg:hidden" role="group" aria-label="Navegar entre dias">
+            <button type="button" className="btn-secondary" onClick={() => moveDay(-1)}>Dia anterior</button>
+            <button type="button" className="btn-secondary" onClick={() => moveDay(1)}>Próximo dia</button>
+          </div>
           <h3 className="font-bold mb-4 capitalize">
             {new Date(selectedDate + 'T00:00:00').toLocaleDateString('pt-BR', {
               weekday: 'long',
