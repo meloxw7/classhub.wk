@@ -6,7 +6,8 @@ import PasswordInput from '../components/PasswordInput';
 
 export default function Login() {
   const { user, login } = useAuth();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
+  const params = new URLSearchParams(search);
   const [email, setEmail] = useState(''),
     [password, setPassword] = useState(''),
     [remember, setRemember] = useState(true),
@@ -15,7 +16,7 @@ export default function Login() {
   const [needsCode, setNeedsCode] = useState(false);
   const [code, setCode] = useState('');
 
-  const from = state?.from;
+  const from = state?.from ?? params.get('from');
   const destination = typeof from === 'string' && /^\/(?![/\\])/.test(from) ? from : '/';
   if (user) return <Navigate to={destination} replace />;
 
@@ -30,6 +31,10 @@ export default function Login() {
         : { twoFactorBackupCode: normalizedCode };
       if (!(await login(email.trim(), password, remember, challenge))) setNeedsCode(true);
     } catch (e: any) {
+      if (e.response?.status >= 500) {
+        setError('O login está temporariamente indisponível. Tente novamente em instantes.');
+        return;
+      }
       setError(e.response?.data?.message || 'Não foi possível conectar ao ClassHub. Tente novamente em instantes.');
     } finally {
       setLoading(false);
@@ -64,6 +69,11 @@ export default function Login() {
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{needsCode ? 'Use seu aplicativo autenticador ou um código de backup.' : 'Acesse sua conta de aluno ou professor.'}</p>
             </div>
 
+            {params.get('expired') === '1' && !error && (
+              <p role="status" className="mb-5 rounded-xl bg-violet-50 p-3 text-sm text-violet-900 dark:bg-violet-950 dark:text-violet-100">
+                Sua sessão expirou. Entre novamente para continuar.
+              </p>
+            )}
             {error && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">{error}</p>}
 
             <div className="space-y-4">

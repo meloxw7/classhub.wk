@@ -301,29 +301,28 @@ router.post('/reset', validate(resetPasswordSchema), async (req, res) => {
   const { token, newPassword } = req.body;
   const ip = req.ip || 'unknown';
   const userAgent = req.headers['user-agent'];
-  const r = await pool.query(
-    'SELECT id, user_id FROM password_resets WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()',
-    [hashToken(token)]
-  );
-  if (!r.rowCount)
-    return res.status(400).json({ message: 'Link inválido ou expirado. Solicite um novo.' });
-
   const passwordCheck = validatePasswordPolicy(newPassword);
   if (!passwordCheck.valid) {
     return res.status(400).json({ message: passwordCheck.message });
   }
 
   const hash = await bcrypt.hash(newPassword, 10);
+  let userId: string | undefined;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
-      hash,
-      r.rows[0].user_id,
-    ]);
-    await client.query('UPDATE password_resets SET used_at = NOW() WHERE id = $1', [r.rows[0].id]);
+    const reset = await client.query<{ user_id: string }>(
+      'UPDATE password_resets SET used_at = NOW() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() RETURNING user_id',
+      [hashToken(token)]
+    );
+    userId = reset.rows[0]?.user_id;
+    if (!userId) {
+      await client.query('ROLLBACK');
+      return res.status(410).json({ message: 'Link inválido, expirado ou já usado. Solicite um novo.' });
+    }
+    await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, userId]);
     await client.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1', [
-      r.rows[0].user_id,
+      userId,
     ]);
     await client.query('COMMIT');
   } catch (error) {
@@ -332,7 +331,7 @@ router.post('/reset', validate(resetPasswordSchema), async (req, res) => {
   } finally {
     client.release();
   }
-  await auditLog(r.rows[0].user_id, 'PASSWORD_RESET_COMPLETE', {}, ip, userAgent);
+  await auditLog(userId, 'PASSWORD_RESET_COMPLETE', {}, ip, userAgent);
   res.json({ ok: true });
 });
 

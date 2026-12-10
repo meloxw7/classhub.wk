@@ -85,7 +85,11 @@ api.interceptors.response.use(
         return api.request(config);
       }
       localStorage.removeItem('classhub_user');
-      if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
+      if (!window.location.pathname.startsWith('/login')) {
+        const { pathname, search, hash } = window.location;
+        const params = new URLSearchParams({ expired: '1', from: pathname + search + hash });
+        window.location.assign('/login?' + params);
+      }
     }
     return Promise.reject(error);
   }

@@ -14,6 +14,7 @@ export default function ResetPassword() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  const [invalidLink, setInvalidLink] = useState(false);
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -47,6 +48,7 @@ export default function ResetPassword() {
       await api.post('/auth/reset', { token, newPassword: password });
       navigate('/login');
     } catch (err: any) {
+      setInvalidLink(err.response?.status === 410);
       setError(err.response?.data?.message || 'Não foi possível redefinir a senha.');
     } finally {
       setLoading(false);
@@ -63,7 +65,12 @@ export default function ResetPassword() {
             : 'Informe seu e-mail para receber um link de redefinição.'}
         </p>
         {error && (
-          <div className="rounded-xl bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 p-3 text-sm mt-4">{error}</div>
+          <div role="alert" className="rounded-xl bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 p-3 text-sm mt-4">{error}</div>
+        )}
+        {token && invalidLink && (
+          <Link to="/resetar-senha" replace className="mt-3 inline-block font-semibold text-violet-600">
+            Solicitar novo link
+          </Link>
         )}
         {sent && (
           <div className="rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 p-3 text-sm mt-4">
@@ -85,7 +92,7 @@ export default function ResetPassword() {
             </div>
           </>
         )}
-        {token && (
+        {token && !invalidLink && (
           <>
             <label className="label mt-4">Nova senha</label>
             <div className="relative mb-4">
@@ -111,10 +118,10 @@ export default function ResetPassword() {
             </div>
           </>
         )}
-        <button disabled={loading} className="btn-primary w-full mt-5">
+        {(!token || !invalidLink) && <button disabled={loading} className="btn-primary w-full mt-5">
           {loading ? <Loader2 size={18} className="animate-spin" /> : null}
           {loading ? 'Enviando...' : token ? 'Salvar nova senha' : 'Enviar link'}
-        </button>
+        </button>}
         <p className="text-sm mt-5 text-center">
           <Link to="/login" className="text-violet-600 font-semibold">
             Voltar ao login
