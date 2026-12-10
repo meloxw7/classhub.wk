@@ -1996,7 +1996,14 @@ export function Notifications() {
   const [browserOn, setBrowserOn] = useState(
     () => 'Notification' in window && Notification.permission === 'granted'
   );
+  const [filter, setFilter] = useState<'unread' | 'read'>('unread');
   const itemsRef = useRef<any[]>([]);
+  const unreadCount = items.filter((item) => !item.read_at).length;
+  const visibleItems = items.filter((item) => Boolean(item.read_at) === (filter === 'read'));
+  const browserStatus = !('Notification' in window)
+    ? 'Indisponíveis neste navegador'
+    : Notification.permission === 'denied' ? 'Bloqueadas pelo navegador'
+    : browserOn ? 'Ativadas neste navegador' : 'Desativadas neste navegador';
 
   function shownStorageKey() {
     return `classhub_shown_notifs_${user?.id || 'anon'}`;
@@ -2127,8 +2134,8 @@ export function Notifications() {
       title="Notificações"
       desc="Avisos de materiais, prazos, fórum e correções."
       action={
-        <div className="flex gap-2">
-          <button className="btn-secondary" onClick={enable}>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn-secondary" onClick={enable} disabled={browserOn || typeof Notification === 'undefined' || Notification.permission === 'denied'}>
             <Bell size={16} />
             Ativar navegador
           </button>
@@ -2144,6 +2151,15 @@ export function Notifications() {
         </div>
       }
     >
+      <p className="muted mb-3 text-sm">Notificações do navegador · {browserStatus}</p>
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filtrar notificações">
+        <button type="button" className="btn-secondary" aria-pressed={filter === 'unread'} onClick={() => setFilter('unread')}>
+          Não lidas ({unreadCount})
+        </button>
+        <button type="button" className="btn-secondary" aria-pressed={filter === 'read'} onClick={() => setFilter('read')}>
+          Lidas
+        </button>
+      </div>
       <div className="space-y-2">
         {loading &&
           Array.from({ length: 3 }).map((_, index) => (
@@ -2151,11 +2167,11 @@ export function Notifications() {
           ))}
 
         {!loading &&
-          items.map((notification) => (
+          visibleItems.map((notification) => (
             <div
               key={notification.id}
-              onClick={() => read(notification.id)}
-              className={`w-full text-left card p-4 cursor-pointer ${
+
+              className={`w-full text-left card p-4 ${
                 !notification.read_at ? 'border-violet-300 bg-violet-50/40' : ''
               }`}
             >
@@ -2164,7 +2180,12 @@ export function Notifications() {
 
                 <div className="flex-1">
                   <div className="flex justify-between gap-2">
-                    <b>{notification.title}</b>
+                                        {notification.read_at ? <b>{notification.title}</b> : (
+                      <button type="button" className="text-left font-bold hover:underline"
+                        aria-label={'Marcar como lida: ' + notification.title} onClick={() => read(notification.id)}>
+                        {notification.title}
+                      </button>
+                    )}
 
                     <span className="flex gap-1 shrink-0">
                       <span className="chip">
@@ -2196,10 +2217,10 @@ export function Notifications() {
             </div>
           ))}
 
-        {!loading && !items.length && (
+        {!loading && !visibleItems.length && (
           <EmptyState
             icon={Bell}
-            title="Nenhuma notificação"
+            title={filter === 'unread' ? 'Nenhuma notificação não lida' : 'Nenhuma notificação lida'}
             text="Você está em dia com os avisos."
           />
         )}
