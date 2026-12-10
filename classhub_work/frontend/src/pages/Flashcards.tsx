@@ -9,7 +9,6 @@ import {
   Loader2,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
   Trash2,
   X,
@@ -48,6 +47,7 @@ export default function Flashcards() {
   const [subjects, setSubjects] = useState<{ id: string; name: string }[]>([]);
   const [materials, setMaterials] = useState<{ id: string; title: string; subject_id: string }[]>([]);
   const [filter, setFilter] = useState('');
+  const [materialFilter, setMaterialFilter] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
   const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -150,8 +150,9 @@ export default function Flashcards() {
     setFlipped(false);
     try {
       const r = await api.get('/flashcards/due', { params: filter ? { subjectId: filter } : {} });
-      setQueue(r.data);
-      if (!r.data.length) toast.info('Nenhum cartão vencido. Volte mais tarde!');
+      const dueCards = (r.data as Flashcard[]).filter((card) => !materialFilter || card.materialId === materialFilter);
+      setQueue(dueCards);
+      if (!dueCards.length) toast.info('Nenhum cartão vencido. Volte mais tarde!');
     } catch {
       toast.error('Não foi possível carregar a fila.');
       setReviewing(false);
@@ -184,6 +185,11 @@ export default function Flashcards() {
   }
 
   const currentCard = queue[queueIndex];
+  const availableMaterials = materials.filter((material) => !filter || material.subject_id === filter);
+  const visibleCards = cards?.filter((card) => !materialFilter || card.materialId === materialFilter) ?? [];
+  const dueCount = materialFilter
+    ? visibleCards.filter((card) => new Date(card.dueAt) <= new Date()).length
+    : filter ? stats?.bySubject.find((subject) => subject.id === filter)?.due ?? 0 : stats?.due ?? 0;
   const filteredMaterials = form.subjectId
     ? materials.filter((m) => m.subject_id === form.subjectId)
     : materials;
@@ -292,6 +298,33 @@ export default function Flashcards() {
         </div>
       ) : (
         <div className="grid lg:grid-cols-3 gap-6 items-start">
+          <section className="card p-5 lg:col-span-3" aria-label="Revisão dos cartões">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="font-semibold">{dueCount} {dueCount === 1 ? 'cartão vencido' : 'cartões vencidos'}</p>
+              <button type="button" onClick={startReview} disabled={loadingQueue} className="btn-primary">
+                <ListChecks size={16} /> Revisar agora
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm">
+                Disciplina
+                <select className="input" value={filter} onChange={(event) => {
+                  setFilter(event.target.value);
+                  setMaterialFilter('');
+                }}>
+                  <option value="">Todas as disciplinas</option>
+                  {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+                </select>
+              </label>
+              <label className="text-sm">
+                Material
+                <select className="input" value={materialFilter} onChange={(event) => setMaterialFilter(event.target.value)}>
+                  <option value="">Todos os materiais</option>
+                  {availableMaterials.map((material) => <option key={material.id} value={material.id}>{material.title}</option>)}
+                </select>
+              </label>
+            </div>
+          </section>
           <div className="lg:col-span-2 space-y-4">
             <div className="card p-5">
               <div className="flex items-center justify-between mb-4">
@@ -370,7 +403,7 @@ export default function Flashcards() {
               <div className="card p-5">
                 <Skeleton className="h-20 w-full" />
               </div>
-            ) : cards.length === 0 ? (
+            ) : visibleCards.length === 0 ? (
               <EmptyState
                 icon={Layers}
                 title="Nenhum flashcard ainda"
@@ -378,7 +411,7 @@ export default function Flashcards() {
               />
             ) : (
               <div className="space-y-3">
-                {cards.map((card) => (
+                {visibleCards.map((card) => (
                   <div key={card.id} className="card p-4 fade-slide-in">
                     <div className="flex items-start gap-3">
                       <span className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 grid place-items-center font-bold text-sm shrink-0">
@@ -441,42 +474,6 @@ export default function Flashcards() {
           </div>
 
           <aside className="space-y-4">
-            <div className="card p-5">
-              <h3 className="font-bold mb-3 flex items-center gap-2">
-                <RefreshCw size={16} className="text-violet-600" /> Revisão
-              </h3>
-              <p className="muted text-sm mb-3">
-                {stats?.due ? (
-                  <>
-                    <strong className="text-amber-600">{stats.due}</strong> cart
-                    {stats.due === 1 ? 'ão vencido' : 'ões vencidos'} agora.
-                  </>
-                ) : (
-                  'Nenhum cartão vencido no momento.'
-                )}
-              </p>
-              <select
-                className="input mb-3"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              >
-                <option value="">Todas as disciplinas</option>
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-              <button onClick={startReview} disabled={loadingQueue} className="btn-primary w-full">
-                {loadingQueue ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <ListChecks size={16} />
-                )}
-                Revisar agora
-              </button>
-            </div>
-
             {stats && stats.total > 0 && (
               <div className="card p-5">
                 <h3 className="font-bold mb-3">Suas caixas</h3>
