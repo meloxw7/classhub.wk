@@ -157,7 +157,7 @@ describe.skipIf(!hasDb)('fluxos de negócio (banco real, sandbox próprio)', () 
     expect(v.body.version).toBe(2);
     uploadedFiles.push(v.body.file_path);
     const versions = await alu().get(`/api/materials/${materialId}/versions`);
-    expect(versions.body.length).toBe(1);
+    expect(versions.body.map((entry: { version: number }) => entry.version)).toEqual([2, 1]);
     expect(versions.body[0].version).toBe(2);
     const missing = await prof()
       .post('/api/materials/00000000-0000-0000-0000-000000000000/version')
