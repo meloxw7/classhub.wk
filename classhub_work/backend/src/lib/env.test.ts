@@ -12,9 +12,9 @@ afterEach(() => {
 });
 
 describe('getJwtSecret', () => {
-  it('retorna "dev" fora de produção quando JWT_SECRET não está definida', () => {
+  it('exige JWT_SECRET também fora de produção', () => {
     delete process.env.JWT_SECRET;
-    expect(getJwtSecret()).toBe('dev');
+    expect(() => getJwtSecret()).toThrow(/JWT_SECRET/);
   });
 
   it('retorna o valor de JWT_SECRET quando definida', () => {
