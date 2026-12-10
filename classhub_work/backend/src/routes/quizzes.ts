@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { canAccessSubject, enrolledStudentIds } from '../lib/subjectAccess';
 import { Router } from 'express';
 import { pool } from '../lib/db';
@@ -213,20 +214,30 @@ router.post('/:id/start', role('ALUNO'), validate(quizStartSchema), async (req: 
 
   const quiz = quizResult.rows[0];
   if (!(await canAccessSubject(quiz.subject_id, userId))) return res.status(404).json({ message: 'Quiz não encontrado.' });
-  const now = new Date();
-
-  if (quiz.available_from && new Date(quiz.available_from) > now) {
-    return res.status(403).json({ message: 'Quiz ainda não disponível' });
+  const existing = await pool.query(
+    'SELECT id, started_at FROM quiz_attempts WHERE quiz_id=$1 AND student_id=$2 AND finished_at IS NULL ORDER BY started_at DESC LIMIT 1',
+    [id, userId]
+  );
+  let attempt = existing.rows[0];
+  const resumed = Boolean(attempt);
+  const now = Date.now();
+  if (!attempt) {
+    if (quiz.available_from && new Date(quiz.available_from).getTime() > now) {
+      return res.status(403).json({ message: 'Quiz ainda não disponível' });
+    }
+    if (quiz.available_until && new Date(quiz.available_until).getTime() <= now) {
+      return res.status(403).json({ message: 'Quiz expirado' });
+    }
+    const count = await pool.query('SELECT COUNT(*)::int AS count FROM quiz_attempts WHERE quiz_id=$1 AND student_id=$2', [id, userId]);
+    if (count.rows[0].count >= quiz.max_attempts) {
+      return res.status(403).json({ message: 'Número máximo de tentativas atingido' });
+    }
+    const created = await pool.query(
+      'INSERT INTO quiz_attempts(quiz_id,student_id,ip_address,user_agent) VALUES($1,$2,$3,$4) RETURNING id,started_at',
+      [id, userId, req.ip || 'unknown', req.headers['user-agent'] || '']
+    );
+    attempt = created.rows[0];
   }
-  if (quiz.available_until && new Date(quiz.available_until) < now) {
-    return res.status(403).json({ message: 'Quiz expirado' });
-  }
-
-  const attemptCount = await pool.query('SELECT COUNT(*)::int as count FROM quiz_attempts WHERE quiz_id = $1 AND student_id = $2', [id, userId]);
-  if (attemptCount.rows[0].count >= quiz.max_attempts) {
-    return res.status(403).json({ message: 'Número máximo de tentativas atingido' });
-  }
-
   const questionsResult = await pool.query(
     `SELECT qq.id, qq.question_text, qq.question_type, qq.points, qq.order_index,
             (SELECT json_agg(json_build_object('id', qo.id, 'text', qo.option_text, 'order_index', qo.order_index) ORDER BY qo.order_index)
@@ -235,30 +246,32 @@ router.post('/:id/start', role('ALUNO'), validate(quizStartSchema), async (req: 
     [id]
   );
 
-  const shuffledQuestions = quiz.shuffle_questions 
-    ? [...questionsResult.rows].sort(() => Math.random() - 0.5)
-    : questionsResult.rows;
-
-  shuffledQuestions.forEach((q: any) => {
-    if (q.options && quiz.shuffle_options) {
-      q.options = [...q.options].sort(() => Math.random() - 0.5);
+  function orderByAttempt<T extends { id: string }>(entries: T[]): T[] {
+    const rank = (item: T) => createHash('sha256').update(attempt.id + ':' + item.id).digest('hex');
+    return entries.map((item) => ({ item, rank: rank(item) }))
+      .sort((a, b) => a.rank.localeCompare(b.rank)).map(({ item }) => item);
+  }
+  const questions = quiz.shuffle_questions ? orderByAttempt(questionsResult.rows) : questionsResult.rows;
+  if (quiz.shuffle_options) {
+    for (const question of questions) {
+      if (question.options) question.options = orderByAttempt(question.options);
     }
-  });
-
-  const attemptResult = await pool.query(
-    `INSERT INTO quiz_attempts(quiz_id, student_id, ip_address, user_agent) VALUES($1,$2,$3,$4) RETURNING *`,
-    [id, userId, req.ip || 'unknown', req.headers['user-agent'] || '']
+  }
+  const saved = await pool.query(
+    'SELECT question_id AS "questionId",selected_option_id AS "selectedOptionId",text_answer AS "textAnswer" FROM quiz_answers WHERE attempt_id=$1',
+    [attempt.id]
   );
-
-  const attempt = attemptResult.rows[0];
-
-  res.status(201).json({
-    attempt: { id: attempt.id, startedAt: attempt.started_at },
+  const deadlineAt = quiz.time_limit_minutes
+    ? new Date(new Date(attempt.started_at).getTime() + quiz.time_limit_minutes * 60000).toISOString()
+    : null;
+  res.status(resumed ? 200 : 201).json({
+    resumed,
+    attempt: { id: attempt.id, startedAt: attempt.started_at, deadlineAt },
     quiz: { id: quiz.id, title: quiz.title, timeLimitMinutes: quiz.time_limit_minutes, shuffleQuestions: quiz.shuffle_questions, shuffleOptions: quiz.shuffle_options, showCorrectAfter: quiz.show_correct_after },
-    questions: shuffledQuestions
+    questions,
+    answers: saved.rows,
   });
 });
-
 router.post('/attempts/:attemptId/answer', validate(quizAnswerSchema), async (req: AuthRequest, res) => {
   const { attemptId } = req.params;
   const { questionId, selectedOptionId, textAnswer } = req.body;

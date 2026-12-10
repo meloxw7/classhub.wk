@@ -25,7 +25,7 @@ interface Question {
 }
 
 interface QuizData {
-  attempt?: { id: string; startedAt: string };
+  attempt?: { id: string; startedAt: string; deadlineAt: string | null };
   quiz: {
     id: string;
     title: string;
@@ -50,6 +50,7 @@ export default function QuizPlayer() {
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
   const [attemptCount, setAttemptCount] = useState(0);
+  const [canResume, setCanResume] = useState(false);
   const [quiz, setQuiz] = useState<QuizData | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
@@ -70,7 +71,8 @@ export default function QuizPlayer() {
     if (timerRef.current) clearInterval(timerRef.current);
     if (!quiz?.attempt || timeLeft === null || timeLeft <= 0) return;
     timerRef.current = setInterval(() => {
-      setTimeLeft(t => t === null || t <= 1 ? 0 : t! - 1);
+      const deadline = quiz.attempt?.deadlineAt;
+      if (deadline) setTimeLeft(Math.max(0, Math.ceil((Date.parse(deadline) - Date.now()) / 1000)));
     }, 1000);
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [quiz, timeLeft]);
@@ -81,6 +83,7 @@ export default function QuizPlayer() {
       try {
         const { data } = await api.get(`/quizzes/${id}`);
         setAttemptCount(Array.isArray(data.myAttempts) ? data.myAttempts.length : 0);
+        setCanResume(Array.isArray(data.myAttempts) && data.myAttempts.some((attempt: { finished_at: string | null }) => !attempt.finished_at));
         setQuiz({ quiz: {
           id: data.id, title: data.title, description: data.description,
           timeLimitMinutes: data.time_limit_minutes, maxAttempts: data.max_attempts,
@@ -103,13 +106,20 @@ export default function QuizPlayer() {
     setStarting(true);
     try {
       const { data } = await api.post(`/quizzes/${id}/start`, {});
-      setAttemptCount((count) => count + 1);
+      if (!data.resumed) setAttemptCount((count) => count + 1);
+      setCanResume(true);
+      const restored: Record<string, Answer> = Object.fromEntries(
+        (data.answers ?? []).map((answer: Answer) => [answer.questionId, answer])
+      );
+      savedAnswers.current = restored;
+      savingAnswers.current = {};
+      setAnswers(restored);
       setQuiz(prev => prev ? { ...prev, attempt: data.attempt, questions: data.questions, quiz: { ...prev.quiz, ...data.quiz } } : null);
-      if (data.quiz.timeLimitMinutes) {
-        setTimeLeft(Math.max(0, Math.ceil((new Date(data.attempt.startedAt).getTime() + data.quiz.timeLimitMinutes * 60000 - Date.now()) / 1000)));
-      }
+      setTimeLeft(data.attempt.deadlineAt
+        ? Math.max(0, Math.ceil((Date.parse(data.attempt.deadlineAt) - Date.now()) / 1000))
+        : null);
     } catch (e: any) {
-      toast.error(e.response?.data?.message || 'Não foi possível iniciar o quiz.');
+      toast.error(e.response?.data?.message || 'Não foi possível iniciar ou retomar o quiz.');
     } finally {
       setStarting(false);
     }
@@ -173,6 +183,7 @@ export default function QuizPlayer() {
       const { data } = await api.post(`/quizzes/attempts/${attemptId}/finish`, {});
       setResult(data);
       setShowResult(true);
+      setCanResume(false);
       if (data.passed) {
         toast.success(`Parabéns! Você passou com ${data.score.toFixed(1)}%`);
       } else {
@@ -246,8 +257,8 @@ export default function QuizPlayer() {
           <p className="flex items-center justify-center gap-2"><HelpCircle size={16} /> Questões dissertativas serão corrigidas pelo professor.</p>
           <p className="flex items-center justify-center gap-2"><Zap size={16} /> Nota mínima para aprovação: <strong>{quiz.quiz.passingScore}%</strong></p>
         </div>
-        <button onClick={startQuiz} disabled={starting || !canRetry} className="btn-primary w-full mt-6 py-3">
-          {starting ? 'Iniciando...' : canRetry ? 'Iniciar Quiz' : 'Tentativas esgotadas'}
+        <button onClick={startQuiz} disabled={starting || (!canRetry && !canResume)} className="btn-primary w-full mt-6 py-3">
+          {starting ? 'Iniciando...' : canResume ? 'Retomar quiz' : canRetry ? 'Iniciar quiz' : 'Tentativas esgotadas'}
         </button>
       </div>
     );
