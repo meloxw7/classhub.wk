@@ -92,7 +92,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-slate-950">
       <CommandPalette />
-      <aside
+      <aside id="classhub-sidebar" aria-label="Menu lateral"
         className={`fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-[#0e0e14] border-r border-slate-200/80 dark:border-slate-800 p-5 pb-0 flex flex-col transform transition ${open ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}
       >
         <div className="flex items-center justify-between mb-6 shrink-0">
@@ -107,8 +107,8 @@ export default function Layout() {
               <div className="text-[11px] text-slate-400">Portal acadêmico</div>
             </div>
           </div>
-          <button className="md:hidden text-slate-500" onClick={() => setOpen(false)}>
-            <X />
+          <button type="button" aria-label="Fechar menu lateral" title="Fechar menu" className="grid size-11 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:border-violet-200 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-violet-800 dark:hover:bg-violet-950 dark:hover:text-violet-200 md:hidden" onClick={() => setOpen(false)}>
+            <X size={19} aria-hidden="true" />
           </button>
         </div>
         <nav className="space-y-1 flex-1 overflow-y-auto min-h-0">
@@ -213,7 +213,7 @@ export default function Layout() {
       </aside>
       <main className="md:ml-72 min-h-screen">
         <header className="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 dark:border-slate-800 px-4 md:px-8 py-4 flex items-center gap-4">
-          <button className="md:hidden" onClick={() => setOpen(true)}>
+          <button type="button" className="md:hidden" aria-label="Abrir menu lateral" aria-expanded={open} aria-controls="classhub-sidebar" onClick={() => setOpen(true)}>
             <Menu />
           </button>
           {location.pathname === '/' && user?.role === 'ALUNO' ? (
