@@ -117,32 +117,48 @@ router.patch('/:id/progress', role('ALUNO'), async (req: AuthRequest, res) => {
   res.json(r.rows[0]);
 });
 router.post('/:id/version', role('PROFESSOR'), upload.single('file'), async (req: AuthRequest, res) => {
-  const m = await pool.query(
-    'SELECT m.version FROM materials m JOIN subjects s ON s.id=m.subject_id WHERE m.id::text=$1 AND s.professor_id=$2',
-    [req.params.id, req.user!.id]
-  );
-  if (!m.rowCount) {
-    if (req.file) await fs.promises.unlink(req.file.path).catch(() => {});
-    return res.status(404).json({ message: 'Material não encontrado' });
-  }
-  if (req.file) {
-    const valid = await validateMimeType(req.file.path);
-    if (!valid) {
-      await fs.promises.unlink(req.file.path).catch(() => {});
+  const file = req.file;
+  if (!file) return res.status(400).json({ message: 'Selecione o arquivo da nova versão.' });
+  let committed = false;
+  try {
+    if (!(await validateMimeType(file.path))) {
       return res.status(400).json({ message: 'Tipo de arquivo não permitido (assinatura inválida)' });
     }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: [material] } = await client.query(
+        'SELECT m.* FROM materials m JOIN subjects s ON s.id=m.subject_id WHERE m.id::text=$1 AND s.professor_id=$2 FOR UPDATE OF m',
+        [req.params.id, req.user!.id]
+      );
+      if (!material) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ message: 'Material não encontrado.' });
+      }
+      if (material.version === 1) {
+        await client.query(
+          'INSERT INTO material_versions(material_id,version,file_path,created_at) VALUES($1,1,$2,$3) ON CONFLICT DO NOTHING',
+          [material.id, material.file_path, material.created_at]
+        );
+      }
+      const version = material.version + 1;
+      const result = await client.query(
+        'INSERT INTO material_versions(material_id,version,file_path,file_name) VALUES($1,$2,$3,$4) RETURNING *',
+        [material.id, version, file.path, file.originalname]
+      );
+      await client.query('UPDATE materials SET version=$1,file_path=$2 WHERE id=$3', [version, file.path, material.id]);
+      await client.query('COMMIT');
+      committed = true;
+      res.status(201).json(result.rows[0]);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  } finally {
+    if (!committed) await fs.promises.unlink(file.path).catch(() => {});
   }
-  const version = Number(m.rows[0].version) + 1;
-  const r = await pool.query(
-    'INSERT INTO material_versions(material_id,version,file_path,file_name) VALUES($1,$2,$3,$4) RETURNING *',
-    [req.params.id, version, req.file?.path || null, req.file?.originalname || null]
-  );
-  await pool.query('UPDATE materials SET version=$1,file_path=COALESCE($2,file_path) WHERE id=$3', [
-    version,
-    req.file?.path || null,
-    req.params.id,
-  ]);
-  res.status(201).json(r.rows[0]);
 });
 router.get('/:id/versions', async (req: AuthRequest, res) => {
   const r = await pool.query(

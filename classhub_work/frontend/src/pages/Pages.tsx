@@ -223,6 +223,87 @@ export function Subjects() {
    MATERIAIS
 ========================================================= */
 
+function MaterialVersions({ id, version, canReplace, onPublished }: {
+  id: string;
+  version: number;
+  canReplace: boolean;
+  onPublished: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const [versions, setVersions] = useState<Array<{ version: number; file_path: string | null; file_name: string | null; created_at: string }> | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [publishing, setPublishing] = useState(false);
+
+  async function loadVersions() {
+    try {
+      const { data } = await api.get('/materials/' + id + '/versions');
+      setVersions(data);
+    } catch {
+      toast.error('Não foi possível carregar o histórico.');
+    }
+  }
+
+  async function publishVersion() {
+    if (!selectedFile) return;
+    if (selectedFile.size > 50 * 1024 * 1024) {
+      toast.error('O arquivo deve ter até 50 MB.');
+      return;
+    }
+    setPublishing(true);
+    try {
+      const data = new FormData();
+      data.append('file', selectedFile);
+      await api.post('/materials/' + id + '/version', data);
+      setSelectedFile(null);
+      await Promise.all([loadVersions(), onPublished()]);
+      toast.success('Nova versão publicada.');
+    } catch {
+      toast.error('Não foi possível publicar a nova versão.');
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  if (version <= 1 && !canReplace) return null;
+
+  return (
+    <details className="rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700"
+      onToggle={(event) => {
+        if (event.currentTarget.open && versions === null) void loadVersions();
+      }}>
+      <summary className="cursor-pointer font-semibold">Versões do arquivo</summary>
+      {versions?.map((entry) => (
+        <p key={entry.version} className="mt-2">
+          Versão {entry.version}{entry.version === version ? ' · atual' : ''} ·{' '}
+          <time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleDateString('pt-BR')}</time>
+          {entry.file_path && (
+            <a className="ml-2 font-semibold text-violet-700 dark:text-violet-300" href={fileUrl(entry.file_path)}
+              target="_blank" rel="noreferrer">{entry.file_name || 'Abrir arquivo'}</a>
+          )}
+        </p>
+      ))}
+      {canReplace && (
+        <div className="mt-3 space-y-2">
+          <label className="block">
+            Selecionar novo arquivo
+            <input type="file" className="input" disabled={publishing}
+              onChange={(event) => {
+                setSelectedFile(event.currentTarget.files?.[0] ?? null);
+                event.currentTarget.value = '';
+              }} />
+          </label>
+          {selectedFile && (
+            <p className="muted break-words">Arquivo selecionado · {selectedFile.name} · {Math.ceil(selectedFile.size / 1024)} KB</p>
+          )}
+          <button type="button" className="btn-secondary" disabled={!selectedFile || publishing} onClick={publishVersion}>
+            {publishing ? 'Publicando…' : 'Publicar nova versão'}
+          </button>
+        </div>
+      )}
+    </details>
+  );
+}
+
 export function Materials() {
   const { user } = useAuth();
   const toast = useToast();
@@ -483,6 +564,8 @@ export function Materials() {
                   Abrir arquivo →
                 </a>
               )}
+
+              <MaterialVersions id={material.id} version={material.version} canReplace={user?.role === 'PROFESSOR' && material.author_id === user.id} onPublished={load} />
 
               <button
                 className="btn-secondary w-full mt-4 !py-2 text-xs"
