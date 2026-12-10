@@ -152,7 +152,7 @@ describe.skipIf(!hasDb)('fluxos de negócio (banco real, sandbox próprio)', () 
   it('materiais: nova versão de arquivo e histórico de versões', async () => {
     const v = await prof()
       .post(`/api/materials/${materialId}/version`)
-      .attach('file', Buffer.from('conteudo v2'), 'lista-v2.pdf');
+      .attach('file', Buffer.from('%PDF-1.7'+String.fromCharCode(10)+'%%EOF'), 'lista-v2.pdf');
     expect(v.status).toBe(201);
     expect(v.body.version).toBe(2);
     uploadedFiles.push(v.body.file_path);
@@ -161,7 +161,7 @@ describe.skipIf(!hasDb)('fluxos de negócio (banco real, sandbox próprio)', () 
     expect(versions.body[0].version).toBe(2);
     const missing = await prof()
       .post('/api/materials/00000000-0000-0000-0000-000000000000/version')
-      .attach('file', Buffer.from('x'), 'x.pdf');
+      .attach('file', Buffer.from('%PDF-1.7'+String.fromCharCode(10)+'%%EOF'), 'x.pdf');
     expect(missing.status).toBe(404);
   });
 
@@ -234,7 +234,7 @@ describe.skipIf(!hasDb)('fluxos de negócio (banco real, sandbox próprio)', () 
     uploadedFiles.push(submit.body.file_path);
     const resubmit = await alu()
       .post(`/api/assignments/${assignmentId}/submit`)
-      .attach('file', Buffer.from('conteudo v2'), 'trabalho-v2.pdf');
+      .attach('file', Buffer.from('%PDF-1.7'+String.fromCharCode(10)+'%%EOF'), 'trabalho-v2.pdf');
     expect(resubmit.status).toBe(201);
     uploadedFiles.push(resubmit.body.file_path);
     const subs = await prof().get(`/api/assignments/${assignmentId}/submissions`);
