@@ -17,7 +17,13 @@ export default function Chat() {
   const [typingUser, setTypingUser] = useState('');
   const [connected, setConnected] = useState(false);
   const [loadingSubjects, setLoadingSubjects] = useState(true);
-  const [input, setInput] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftKey = (user?.id ?? '') + ':' + subjectId;
+  const input = drafts[draftKey] ?? '';
+
+  function setInput(value: string) {
+    setDrafts((current) => ({ ...current, [draftKey]: value }));
+  }
   const [sending, setSending] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -283,6 +289,7 @@ export default function Chat() {
       <div className="card p-4 mb-4 flex flex-wrap items-center gap-3">
         <select
           className="input max-w-xs"
+          aria-label="Turma do chat"
           value={subjectId}
           onChange={(e) => setSubjectId(e.target.value)}
         >
@@ -294,6 +301,7 @@ export default function Chat() {
         </select>
 
         <span
+          role="status"
           className={`chip ${
             connected ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/70 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/70 dark:text-amber-300'
           }`}
@@ -307,6 +315,7 @@ export default function Chat() {
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <div>
               <h3 className="font-bold">{subject?.name || 'Selecione a disciplina'}</h3>
+              {subject && <p className="muted text-xs">As mensagens podem ser lidas pelos membros desta turma.</p>}
 
               <p className="text-xs text-slate-400 mt-0.5">
                 {typingUser ? `${typingUser} está digitando...` : `${presence.length} online`}
@@ -382,9 +391,10 @@ export default function Chat() {
           <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex gap-2">
             <input
               className="input"
+              aria-label="Mensagem para a turma"
               placeholder="Escreva uma mensagem..."
               value={input}
-              disabled={!connected}
+              disabled={!subjectId}
               onChange={(e) => {
                 setInput(e.target.value);
                 notifyTyping();
@@ -399,6 +409,7 @@ export default function Chat() {
 
             <button
               className="btn-primary"
+              aria-label="Enviar mensagem"
               onClick={send}
               disabled={sending || !connected || !input.trim()}
             >
