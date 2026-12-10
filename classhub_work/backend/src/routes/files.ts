@@ -7,32 +7,36 @@ const router = Router();
 router.use(auth);
 const uploadDir = path.resolve('uploads');
 async function userCanAccessFile(userId: string, filePath: string): Promise<boolean> {
-  const normalizedPath = filePath.replace(/\\/g, '/');
+  const asset = filePath.replace(/\\/g, '/');
+  const alternatives = [asset, 'uploads/' + asset, 'uploads\\' + asset.replace(/\//g, '\\')];
   const checks = await Promise.all([
-    pool.query('SELECT 1 FROM users WHERE id=$1 AND avatar_path=$2', [userId, normalizedPath]),
-    pool.query('SELECT 1 FROM materials WHERE file_path=$2 AND (author_id=$1 OR EXISTS (SELECT 1 FROM subjects s WHERE s.id=materials.subject_id AND s.professor_id=$1))', [userId, normalizedPath]),
-    pool.query('SELECT 1 FROM material_versions WHERE file_path=$2 AND EXISTS (SELECT 1 FROM materials m WHERE m.id=material_versions.material_id AND (m.author_id=$1 OR EXISTS (SELECT 1 FROM subjects s WHERE s.id=m.subject_id AND s.professor_id=$1)))', [userId, normalizedPath]),
-    pool.query('SELECT 1 FROM direct_messages WHERE (sender_id=$1 OR recipient_id=$1) AND file_path=$2', [userId, normalizedPath]),
-    pool.query('SELECT 1 FROM submissions WHERE student_id=$1 AND file_path=$2', [userId, normalizedPath]),
+    pool.query('SELECT 1 FROM users WHERE avatar_path=ANY($1::text[])', [alternatives]),
+    pool.query(`SELECT 1 FROM materials m JOIN subject_members sm ON sm.subject_id=m.subject_id
+      WHERE m.file_path=ANY($2::text[]) AND sm.user_id=$1`, [userId, alternatives]),
+    pool.query(`SELECT 1 FROM material_versions v JOIN materials m ON m.id=v.material_id
+      JOIN subject_members sm ON sm.subject_id=m.subject_id WHERE v.file_path=ANY($2::text[]) AND sm.user_id=$1`, [userId, alternatives]),
+    pool.query('SELECT 1 FROM direct_messages WHERE (sender_id=$1 OR recipient_id=$1) AND file_path=ANY($2::text[])', [userId, alternatives]),
+    pool.query(`SELECT 1 FROM submissions sub JOIN assignments a ON a.id=sub.assignment_id
+      JOIN subjects s ON s.id=a.subject_id LEFT JOIN submission_history h ON h.submission_id=sub.id
+      WHERE (sub.student_id=$1 OR s.professor_id=$1)
+      AND (sub.file_path=ANY($2::text[]) OR h.file_path=ANY($2::text[]))`, [userId, alternatives]),
   ]);
   return checks.some((c) => c.rowCount && c.rowCount > 0);
 }
 router.get(/^\/(.+)$/, async (req: AuthRequest, res) => {
   const requestedPath = req.params[0] || '';
-  const normalizedPath = requestedPath.replace(/\\/g, '/');
+  const normalizedPath = requestedPath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^uploads\//, '');
   const fullPath = path.resolve(uploadDir, normalizedPath);
-  if (!fullPath.startsWith(uploadDir)) {
+  const relative = path.relative(uploadDir, fullPath);
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
     return res.status(403).json({ message: 'Acesso negado' });
-  }
-  try {
-    await fs.promises.access(fullPath);
-  } catch {
-    return res.status(404).json({ message: 'Arquivo não encontrado' });
   }
   const canAccess = await userCanAccessFile(req.user!.id, normalizedPath);
   if (!canAccess) {
-    return res.status(403).json({ message: 'Acesso negado' });
+    return res.status(404).json({ message: 'Arquivo não encontrado' });
   }
+  const stat = await fs.promises.stat(fullPath).catch(() => null);
+  if (!stat?.isFile()) return res.status(404).json({ message: 'Arquivo não encontrado' });
   const ext = path.extname(fullPath).toLowerCase();
   const mimeTypes: Record<string, string> = {
     '.pdf': 'application/pdf',
@@ -59,7 +63,6 @@ router.get(/^\/(.+)$/, async (req: AuthRequest, res) => {
   res.setHeader('Content-Type', mimeType);
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  const stat = await fs.promises.stat(fullPath);
   res.setHeader('Content-Length', stat.size);
   const fileStream = fs.createReadStream(fullPath);
   fileStream.pipe(res);

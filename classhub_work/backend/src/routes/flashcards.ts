@@ -56,10 +56,10 @@ function toCard(row: any) {
   };
 }
 const CARD_SELECT = `
-  SELECT f.*,s.name subject_name,m.title material_title
+  SELECT f.id,f.front,f.back,f.box,f.due_at,f.last_reviewed_at,f.created_at,s.id AS subject_id,s.name subject_name,m.id AS material_id,m.title material_title
   FROM flashcards f
-  LEFT JOIN subjects s ON s.id=f.subject_id
-  LEFT JOIN materials m ON m.id=f.material_id`;
+  LEFT JOIN subjects s ON s.id=f.subject_id AND EXISTS(SELECT 1 FROM subject_members sm WHERE sm.subject_id=s.id AND sm.user_id=f.user_id)
+  LEFT JOIN materials m ON m.id=f.material_id AND EXISTS(SELECT 1 FROM subject_members sm WHERE sm.subject_id=m.subject_id AND sm.user_id=f.user_id)`;
 router.get('/', async (req: AuthRequest, res) => {
   const subjectId = String(req.query.subjectId || '');
   const r = await pool.query(
@@ -91,7 +91,7 @@ router.get('/stats', async (req: AuthRequest, res) => {
   const bySubject = await pool.query(
     `SELECT s.id,s.name,COUNT(f.id)::int total,
        COUNT(f.id) FILTER (WHERE f.due_at<=NOW())::int due
-     FROM subjects s LEFT JOIN flashcards f ON f.subject_id=s.id AND f.user_id=$1
+     FROM subjects s JOIN subject_members sm ON sm.subject_id=s.id AND sm.user_id=$1 LEFT JOIN flashcards f ON f.subject_id=s.id AND f.user_id=$1
      GROUP BY s.id,s.name HAVING COUNT(f.id)>0 ORDER BY s.name`,
     [req.user!.id]
   );
@@ -114,11 +114,11 @@ router.post('/', async (req: AuthRequest, res) => {
   const subjectId = body.subjectId ? String(body.subjectId) : null;
   const materialId = body.materialId ? String(body.materialId) : null;
   if (subjectId) {
-    const s = await pool.query('SELECT 1 FROM subjects WHERE id=$1', [subjectId]);
+    const s = await pool.query('SELECT 1 FROM subject_members WHERE subject_id::text=$1 AND user_id=$2', [subjectId, req.user!.id]);
     if (!s.rowCount) return res.status(400).json({ message: 'Disciplina inválida' });
   }
   if (materialId) {
-    const m = await pool.query('SELECT 1 FROM materials WHERE id=$1', [materialId]);
+    const m = await pool.query('SELECT 1 FROM materials m JOIN subject_members sm ON sm.subject_id=m.subject_id WHERE m.id::text=$1 AND sm.user_id=$2 AND ($3::text IS NULL OR m.subject_id::text=$3)', [materialId, req.user!.id, subjectId]);
     if (!m.rowCount) return res.status(400).json({ message: 'Material inválido' });
   }
   const r = await pool.query(
@@ -144,8 +144,8 @@ router.patch('/:id', async (req: AuthRequest, res) => {
     [front, back, req.params.id, req.user!.id]
   );
   if (!r.rowCount) return res.status(404).json({ message: 'Cartão não encontrado' });
-  const s = await pool.query('SELECT name FROM subjects WHERE id=$1', [r.rows[0].subject_id]);
-  const m = await pool.query('SELECT title FROM materials WHERE id=$1', [r.rows[0].material_id]);
+  const s = await pool.query('SELECT s.name FROM subjects s JOIN subject_members sm ON sm.subject_id=s.id WHERE s.id=$1 AND sm.user_id=$2', [r.rows[0].subject_id, req.user!.id]);
+  const m = await pool.query('SELECT m.title FROM materials m JOIN subject_members sm ON sm.subject_id=m.subject_id WHERE m.id=$1 AND sm.user_id=$2', [r.rows[0].material_id, req.user!.id]);
   res.json(
     toCard({
       ...r.rows[0],

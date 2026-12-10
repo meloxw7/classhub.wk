@@ -41,8 +41,11 @@ async function validateAvatarMimeType(filePath: string): Promise<boolean> {
   const type = await fileTypeFromBuffer(buffer);
   return !!(type && AVATAR_MIME_TYPES.includes(type.mime));
 }
-router.get('/students', role('PROFESSOR'), async (_req, res) => {
-  const r = await pool.query("SELECT id,name,email FROM users WHERE role='ALUNO' ORDER BY name");
+router.get('/students', role('PROFESSOR'), async (req: AuthRequest, res) => {
+  const r = await pool.query(
+    `SELECT DISTINCT u.id,u.name,u.email FROM users u JOIN subject_enrollments e ON e.student_id=u.id
+     JOIN subjects s ON s.id=e.subject_id WHERE s.professor_id=$1 ORDER BY u.name`, [req.user!.id]
+  );
   res.json(r.rows);
 });
 router.get('/me', async (req: AuthRequest, res) => {

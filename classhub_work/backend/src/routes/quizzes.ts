@@ -1,3 +1,4 @@
+import { canAccessSubject, enrolledStudentIds } from '../lib/subjectAccess';
 import { Router } from 'express';
 import { pool } from '../lib/db';
 import { auth, AuthRequest, role } from '../middleware/auth';
@@ -34,6 +35,7 @@ router.get('/', async (req: AuthRequest, res) => {
   }
 
   if (userRole === 'ALUNO') {
+    query += ' AND EXISTS (SELECT 1 FROM subject_enrollments e WHERE e.subject_id=q.subject_id AND e.student_id=$1)';
     const now = new Date().toISOString();
     query += ` AND (q.available_from IS NULL OR q.available_from <= $${params.length + 1})`;
     params.push(now);
@@ -91,15 +93,7 @@ router.post('/', role('PROFESSOR'), validate(quizCreateSchema), async (req: Auth
 
     await client.query('COMMIT');
 
-    const students = await pool.query("SELECT id FROM users WHERE role='ALUNO'");
-    if (students.rowCount) {
-      await notifyUsers(
-        students.rows.map((x: any) => x.id),
-        'Novo Quiz',
-        `${title} está disponível no ClassHub.`,
-        'QUIZ'
-      );
-    }
+    await notifyUsers(await enrolledStudentIds(subjectId), 'Novo Quiz', `${title} está disponível no ClassHub.`, 'QUIZ');
 
     res.status(201).json({ ...quiz, questions });
   } catch (error) {
@@ -129,6 +123,7 @@ router.get('/:id', async (req: AuthRequest, res) => {
   }
 
   if (userRole === 'ALUNO') {
+    if (!(await canAccessSubject(quiz.subject_id, userId))) return res.status(404).json({ message: 'Quiz não encontrado.' });
     const now = new Date().toISOString();
     if (quiz.available_from && new Date(quiz.available_from) > new Date(now)) {
       return res.status(403).json({ message: 'Quiz ainda não disponível' });
@@ -210,6 +205,7 @@ router.post('/:id/start', role('ALUNO'), validate(quizStartSchema), async (req: 
   if (!quizResult.rowCount) return res.status(404).json({ message: 'Quiz não encontrado' });
 
   const quiz = quizResult.rows[0];
+  if (!(await canAccessSubject(quiz.subject_id, userId))) return res.status(404).json({ message: 'Quiz não encontrado.' });
   const now = new Date();
 
   if (quiz.available_from && new Date(quiz.available_from) > now) {
@@ -249,16 +245,6 @@ router.post('/:id/start', role('ALUNO'), validate(quizStartSchema), async (req: 
 
   const attempt = attemptResult.rows[0];
 
-  const students = await pool.query("SELECT id FROM users WHERE role='ALUNO'");
-  if (students.rowCount) {
-    await notifyUsers(
-      students.rows.map((x: any) => x.id),
-      'Quiz Iniciado',
-      `${quiz.title} foi iniciado por um aluno.`,
-      'QUIZ'
-    );
-  }
-
   res.status(201).json({
     attempt: { id: attempt.id, startedAt: attempt.started_at },
     quiz: { id: quiz.id, title: quiz.title, timeLimitMinutes: quiz.time_limit_minutes, shuffleQuestions: quiz.shuffle_questions, shuffleOptions: quiz.shuffle_options, showCorrectAfter: quiz.show_correct_after },
@@ -272,7 +258,7 @@ router.post('/attempts/:attemptId/answer', validate(quizAnswerSchema), async (re
   const userId = req.user!.id;
 
   const attemptResult = await pool.query(
-    `SELECT qa.*, q.time_limit_minutes FROM quiz_attempts qa JOIN quizzes q ON q.id = qa.quiz_id WHERE qa.id = $1 AND qa.student_id = $2`,
+    `SELECT qa.*, q.time_limit_minutes FROM quiz_attempts qa JOIN quizzes q ON q.id = qa.quiz_id WHERE qa.id = $1 AND qa.student_id = $2 AND EXISTS (SELECT 1 FROM subject_enrollments e WHERE e.subject_id=q.subject_id AND e.student_id=$2)`,
     [attemptId, userId]
   );
 
@@ -338,7 +324,7 @@ router.post('/attempts/:attemptId/finish', validate(quizFinishSchema), async (re
      FROM quiz_attempts qa 
      JOIN quizzes q ON q.id = qa.quiz_id
      JOIN subjects s ON s.id = q.subject_id
-     WHERE qa.id = $1 AND qa.student_id = $2`,
+     WHERE qa.id = $1 AND qa.student_id = $2 AND EXISTS (SELECT 1 FROM subject_enrollments e WHERE e.subject_id=q.subject_id AND e.student_id=$2)`,
     [attemptId, userId]
   );
 
@@ -386,16 +372,6 @@ router.post('/attempts/:attemptId/finish', validate(quizFinishSchema), async (re
     await awardXP(userId, 'QUIZ_PASS', asString(attemptId), { score, quizId: asString(attempt.quiz_id) });
   } else {
     await awardXP(userId, 'QUIZ_ATTEMPT', asString(attemptId), { score, quizId: asString(attempt.quiz_id) });
-  }
-
-  const students = await pool.query("SELECT id FROM users WHERE role='ALUNO'");
-  if (students.rowCount) {
-    await notifyUsers(
-      students.rows.map((x: any) => x.id),
-      'Quiz Finalizado',
-      `Um aluno finalizou o quiz ${attempt.subject_name}.`,
-      'QUIZ'
-    );
   }
 
   const response: any = { score, passed, timeSpent, autoGradedCount, pendingGradingCount };

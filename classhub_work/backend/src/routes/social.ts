@@ -153,7 +153,7 @@ function toPost(row: any) {
   };
 }
 const POST_SELECT = `
-  SELECT p.id,p.author_id,p.content,p.created_at,p.poll_options,p.repost_material_id,
+  SELECT p.id,p.author_id,p.content,p.created_at,p.poll_options,rm.id AS repost_material_id,
     u.name author_name,u.username author_username,u.avatar_path author_avatar,u.role author_role,
     rm.title repost_title,rm.subject_id repost_subject_id,rm.type repost_type,
     (SELECT COUNT(*) FROM social_likes l WHERE l.post_id=p.id) like_count,
@@ -163,7 +163,8 @@ const POST_SELECT = `
     (SELECT json_object_agg(t.option_index,t.n) FROM (SELECT option_index,COUNT(*)::int n FROM social_poll_votes WHERE post_id=p.id GROUP BY option_index) t) poll_counts,
     (SELECT COUNT(*) FROM social_poll_votes v WHERE v.post_id=p.id) poll_total
   FROM social_posts p JOIN users u ON u.id=p.author_id
-  LEFT JOIN materials rm ON rm.id=p.repost_material_id`;
+  LEFT JOIN materials rm ON rm.id=p.repost_material_id
+    AND EXISTS(SELECT 1 FROM subject_members sm WHERE sm.subject_id=rm.subject_id AND sm.user_id=$1)`;
 router.get('/feed', async (req: AuthRequest, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 50);
   const offset = Math.max(Number(req.query.offset) || 0, 0);
@@ -191,7 +192,7 @@ router.post('/posts', validate(socialPostCreateSchema), async (req: AuthRequest,
   if (sanitizedContent.length > MAX_CONTENT)
     return res.status(400).json({ message: `Máximo de ${MAX_CONTENT} caracteres` });
   if (materialId) {
-    const m = await pool.query('SELECT 1 FROM materials WHERE id=$1', [materialId]);
+    const m = await pool.query('SELECT 1 FROM materials m JOIN subject_members sm ON sm.subject_id=m.subject_id WHERE m.id::text=$1 AND sm.user_id=$2', [materialId, req.user!.id]);
     if (!m.rowCount) return res.status(400).json({ message: 'Material inválido' });
   }
   const r = await pool.query(

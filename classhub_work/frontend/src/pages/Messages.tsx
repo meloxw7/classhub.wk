@@ -10,7 +10,7 @@ import {
   Square,
   Play,
 } from 'lucide-react';
-import { api, fileUrl, refreshSession } from '../lib/api';
+import { api, fileUrl, refreshSession, getRealtimeConnection } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../components/Toast';
 import { EmptyState, Skeleton } from '../components/Feedback';
@@ -34,11 +34,6 @@ type Conversation = {
   lastMessage: DmMessage;
   unread: number;
 };
-
-function wsBaseUrl() {
-  const base = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
-  return base.replace(/^http/, 'ws').replace(/\/api\/?$/, '');
-}
 
 function formatPreview(message: DmMessage) {
   if (message.type === 'IMAGE') return '📷 Imagem';
@@ -142,16 +137,22 @@ export default function Messages() {
 
   // WebSocket connection
   useEffect(() => {
-    if (!localStorage.getItem('classhub_token')) return;
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let currentWs: WebSocket | null = null;
 
-    function connect() {
+    async function connect() {
       if (closed) return;
-      const token = localStorage.getItem('classhub_token');
-      if (!token) return;
-      const ws = new WebSocket(`${wsBaseUrl()}?token=${token}`);
+      let ws: WebSocket;
+      try {
+        const { url, protocols } = await getRealtimeConnection();
+        if (closed) return;
+        ws = new WebSocket(url, protocols);
+      } catch {
+        if (!closed) retry = setTimeout(connect, 2000);
+        return;
+      }
+
       currentWs = ws;
       wsRef.current = ws;
 

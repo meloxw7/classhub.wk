@@ -1,3 +1,5 @@
+import { issueRealtimeTicket } from './lib/realtime';
+import { auth as requireAuth, AuthRequest } from './middleware/auth';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -99,6 +101,9 @@ app.use('/api/auth', createRateLimiter(30, 60000, 'auth'));
 
 initRedis().catch(() => {});
 
+app.get('/api/realtime/ticket', requireAuth, (req: AuthRequest, res) => {
+  res.set('Cache-Control', 'no-store').json({ ticket: issueRealtimeTicket(req.user!) });
+});
 app.use('/api/auth', auth);
 app.use('/api/subjects', subjects);
 app.use('/api/materials', materials);

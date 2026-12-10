@@ -12,6 +12,7 @@ import {
 import { api, fileUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../components/Toast';
+import { useConfirm } from '../components/ConfirmDialog';
 import { EmptyState, Skeleton, SkeletonCard } from '../components/Feedback';
 import { eventTypeChip } from '../components/Calendar';
 import { eventColor, initials, progressTone, subjectColor } from '../lib/colors';
@@ -20,6 +21,11 @@ export default function SubjectDetail() {
   const { user } = useAuth();
   const toast = useToast();
   const { id } = useParams();
+  const confirm = useConfirm();
+  const [members, setMembers] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [memberEmail, setMemberEmail] = useState('');
+  const [savingMember, setSavingMember] = useState(false);
+  const [memberError, setMemberError] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [subject, setSubject] = useState<any>(null);
@@ -72,6 +78,43 @@ export default function SubjectDetail() {
       mounted = false;
     };
   }, [id, toast]);
+
+  const canManage = Boolean(subject && subject.professor_id === user?.id);
+  useEffect(() => {
+    if (!canManage) return;
+    let active = true;
+    api.get(`/subjects/${id}/enrollments`).then(({ data }) => {
+      if (active) setMembers(data);
+    }).catch(() => {
+      if (active) setMemberError('Não foi possível carregar as matrículas.');
+    });
+    return () => { active = false; };
+  }, [canManage, id]);
+
+  async function addMember() {
+    setSavingMember(true);
+    setMemberError('');
+    try {
+      const { data } = await api.post(`/subjects/${id}/enrollments`, { email: memberEmail });
+      setMembers((current) => [...current.filter((member) => member.id !== data.id), data]
+        .sort((first, second) => first.name.localeCompare(second.name)));
+      setMemberEmail('');
+    } catch (error: any) {
+      setMemberError(error.response?.data?.message || 'Não foi possível matricular o aluno.');
+    } finally {
+      setSavingMember(false);
+    }
+  }
+
+  async function removeMember(member: (typeof members)[number]) {
+    if (!(await confirm({ title: 'Remover matrícula?', text: `${member.name} perderá o acesso à turma.`, confirmLabel: 'Remover', danger: true }))) return;
+    try {
+      await api.delete(`/subjects/${id}/enrollments/${member.id}`);
+      setMembers((current) => current.filter((item) => item.id !== member.id));
+    } catch {
+      setMemberError('Não foi possível remover a matrícula.');
+    }
+  }
 
   if (loading) {
     return (
@@ -317,6 +360,28 @@ export default function SubjectDetail() {
           </Link>
         </div>
       </div>
+      {canManage && (
+        <section className="card mt-6 p-6">
+          <h3 className="font-bold">Alunos matriculados</h3>
+          <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); void addMember(); }}>
+            <label className="min-w-0 flex-1">
+              <span className="label">E-mail da conta do aluno</span>
+              <input className="input" type="email" required value={memberEmail} onChange={(event) => setMemberEmail(event.target.value)} />
+            </label>
+            <button className="btn-primary" type="submit" disabled={savingMember}>Matricular</button>
+          </form>
+          {memberError && <p className="mt-3 text-sm text-red-600" role="alert">{memberError}</p>}
+          <ul className="mt-3 divide-y divide-slate-200 dark:divide-slate-800">
+            {members.map((member) => (
+              <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                <span className="min-w-0 break-words"><strong>{member.name}</strong> <span className="muted">{member.email}</span></span>
+                <button type="button" className="btn-secondary" onClick={() => void removeMember(member)}>Remover</button>
+              </li>
+            ))}
+          </ul>
+          {!members.length && <p className="muted mt-3">Nenhum aluno matriculado.</p>}
+        </section>
+      )}
     </div>
   );
 }

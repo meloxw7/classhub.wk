@@ -92,7 +92,7 @@ router.post('/chat', attachmentUpload.array('files', 3), async (req: AuthRequest
 
   let subjects: string[] = [];
   try {
-    const r = await pool.query('SELECT name FROM subjects ORDER BY name LIMIT 20');
+    const r = await pool.query('SELECT s.name FROM subjects s JOIN subject_members m ON m.subject_id=s.id WHERE m.user_id=$1 ORDER BY s.name LIMIT 20', [req.user!.id]);
     subjects = r.rows.map((x: any) => x.name);
   } catch {}
 

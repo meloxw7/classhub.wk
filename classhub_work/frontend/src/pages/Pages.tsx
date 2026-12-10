@@ -721,12 +721,14 @@ export function Materials() {
 ========================================================= */
 
 export function Notes() {
+  const userId = useAuth().user?.id;
   const toast = useToast();
   const [subjects, setSubjects] = useState<any[]>([]);
   const [subjectId, setSubjectId] = useState('');
   const [content, setContent] = useState('');
   const [saved, setSaved] = useState('');
   const [hydratedFor, setHydratedFor] = useState<string | null>(null);
+  const draftKey = userId && subjectId ? `classhub_note_${userId}_${subjectId}` : null;
 
   useEffect(() => {
     async function loadSubjects() {
@@ -748,19 +750,19 @@ export function Notes() {
   }, [toast]);
 
   useEffect(() => {
-    if (!subjectId) return;
+    if (!draftKey) return;
 
     let mounted = true;
     setHydratedFor(null);
 
     async function loadNote() {
-      const local = localStorage.getItem(`classhub_note_${subjectId}`);
+      const local = localStorage.getItem(draftKey!);
 
       if (local !== null) {
         setContent(local);
 
         if (mounted) {
-          setHydratedFor(subjectId);
+          setHydratedFor(draftKey);
         }
       }
 
@@ -771,7 +773,7 @@ export function Notes() {
 
         if (local === null) {
           setContent(response.data.content || '');
-          setHydratedFor(subjectId);
+          setHydratedFor(draftKey);
         }
       } catch (error) {
         console.error('Erro ao carregar nota:', error);
@@ -783,14 +785,14 @@ export function Notes() {
     return () => {
       mounted = false;
     };
-  }, [subjectId]);
+  }, [subjectId, draftKey]);
 
   useEffect(() => {
-    if (!subjectId || hydratedFor !== subjectId) {
+    if (!draftKey || hydratedFor !== draftKey) {
       return;
     }
 
-    localStorage.setItem(`classhub_note_${subjectId}`, content);
+    localStorage.setItem(draftKey, content);
 
     const timer = setTimeout(() => {
       api
@@ -806,7 +808,7 @@ export function Notes() {
     }, 800);
 
     return () => clearTimeout(timer);
-  }, [content, subjectId, hydratedFor]);
+  }, [content, subjectId, hydratedFor, draftKey]);
 
   function pdf() {
     const windowPrint = window.open('', '_blank');
@@ -931,20 +933,21 @@ export function Agenda() {
         console.error('Erro ao carregar disciplinas:', error);
       }
 
-      if (user?.role === 'PROFESSOR') {
-        try {
-          const response = await api.get('/users/students');
 
-          setStudents(response.data);
-        } catch (error) {
-          console.error('Erro ao carregar alunos:', error);
-        }
-      }
     }
 
     initialize();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- carrega uma vez ao montar
   }, []);
+
+  useEffect(() => {
+    if (user?.role !== 'PROFESSOR' || !form.subjectId) return;
+    let active = true;
+    api.get(`/subjects/${form.subjectId}/enrollments`).then(({ data }) => {
+      if (active) setStudents(data);
+    }).catch(() => { if (active) setStudents([]); });
+    return () => { active = false; };
+  }, [user?.role, form.subjectId]);
 
   async function add() {
     if (!form.title.trim()) {
@@ -1101,6 +1104,7 @@ export function Agenda() {
               setForm({
                 ...form,
                 subjectId: e.target.value,
+                targetIds: [],
               })
             }
           >
@@ -1253,6 +1257,34 @@ export function Agenda() {
    TRABALHOS
 ========================================================= */
 
+function SubmissionHistory({ submissionId, version }: { submissionId: string; version: number }) {
+  const [history, setHistory] = useState<Array<{version: number; file_name: string; file_path: string | null; score: string | null}>>([]);
+  const toast = useToast();
+
+  if (version <= 1) return null;
+
+  return (
+    <details className="mt-2 text-sm" onToggle={(event) => {
+      if (!event.currentTarget.open) return;
+      api.get(`/assignments/submissions/${submissionId}/history`)
+        .then(({ data }) => setHistory(data))
+        .catch(() => toast.error('Não foi possível carregar as versões anteriores.'));
+    }}>
+      <summary className="cursor-pointer font-medium text-violet-600">Versões anteriores</summary>
+      <ul className="mt-2 space-y-1">
+        {history.map((entry) => (
+          <li key={entry.version}>
+            Versão {entry.version} · {entry.file_path ? (
+              <a className="underline" href={fileUrl(entry.file_path)} download>{entry.file_name}</a>
+            ) : entry.file_name}
+            {entry.score !== null ? ` · Nota ${entry.score}` : ' · Sem nota'}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function Assignments() {
   const { user } = useAuth();
   const toast = useToast();
@@ -1396,6 +1428,7 @@ export function Assignments() {
     try {
       await api.patch(`/assignments/submissions/${grading.id}`, {
         score: Number(gradeForm.score),
+        version: grading.version,
         feedback: gradeForm.feedback,
       });
 
@@ -1463,6 +1496,12 @@ export function Assignments() {
                     )}
                   </p>
 
+                  {assignment.submission_id && (
+                    <>
+                      <p className="muted mt-1">Versão {assignment.submission_version} · {assignment.file_name}</p>
+                      <SubmissionHistory submissionId={assignment.submission_id} version={assignment.submission_version} />
+                    </>
+                  )}
                   {assignment.score != null && (
                     <p className="text-sm mt-1">
                       <b>Nota:</b> {assignment.score}/{assignment.max_score}
@@ -1477,16 +1516,20 @@ export function Assignments() {
 
                   <label className="btn-primary mt-4 cursor-pointer">
                     <Upload size={16} />
-                    Enviar arquivo
+                    {assignment.submission_id ? 'Enviar nova versão' : 'Enviar arquivo'}
                     <input
                       type="file"
                       className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-
-                        if (file) {
-                          submit(assignment.id, file);
-                        }
+                      onChange={async (e) => {
+                        const file = e.currentTarget.files?.[0];
+                        e.currentTarget.value = '';
+                        if (!file) return;
+                        if (assignment.submission_id && !(await confirm({
+                          title: 'Enviar nova versão?',
+                          text: 'O arquivo anterior e sua nota ficam no histórico. A nova versão fica pendente de correção.',
+                          confirmLabel: 'Enviar nova versão',
+                        }))) return;
+                        await submit(assignment.id, file);
                       }}
                     />
                   </label>
@@ -1628,14 +1671,16 @@ export function Assignments() {
                   <b>{submission.student_name}</b>
 
                   <p className="muted">
-                    {submission.file_name} •{' '}
+                    Versão {submission.version ?? 1} · {submission.file_name} •{' '}
                     {new Date(submission.submitted_at).toLocaleString('pt-BR')}
                   </p>
+                  <SubmissionHistory submissionId={submission.id} version={submission.version} />
                 </div>
 
-                <button className="btn-primary" onClick={() => grade(submission)}>
-                  Corrigir
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {submission.file_path && <a className="btn-secondary" href={fileUrl(submission.file_path)} download>Baixar versão atual</a>}
+                  <button className="btn-primary" onClick={() => grade(submission)}>Corrigir</button>
+                </div>
               </div>
             ))}
 

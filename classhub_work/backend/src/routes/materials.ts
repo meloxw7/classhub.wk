@@ -1,8 +1,10 @@
+import { enrolledStudentIds, ownsSubject } from '../lib/subjectAccess';
+import { isUserAdmin } from '../lib/admin';
 import { Router } from 'express';
 import multer from 'multer';
 import { pool } from '../lib/db';
 import { auth, AuthRequest, role, roleOrAdmin } from '../middleware/auth';
-import { notifyAllStudents } from '../lib/notify';
+import { notifyUsers } from '../lib/notify';
 import { randomUUID } from 'crypto';
 import path from 'path';
 import { fileTypeFromBuffer } from 'file-type';
@@ -51,15 +53,17 @@ router.get('/', async (req: AuthRequest, res) => {
   const subjectId = String(req.query.subjectId || '');
   const tag = String(req.query.tag || '');
   const r = await pool.query(
-    "SELECT m.*,s.name subject_name,u.name author_name,COALESCE(mp.completed,false) completed FROM materials m JOIN subjects s ON s.id=m.subject_id LEFT JOIN users u ON u.id=m.author_id LEFT JOIN material_progress mp ON mp.material_id=m.id AND mp.user_id=$2 WHERE ($1='' OR m.subject_id::text=$1) AND ($3='' OR $3=ANY(m.tags)) ORDER BY m.created_at DESC",
+    "SELECT m.*,s.name subject_name,u.name author_name,COALESCE(mp.completed,false) completed FROM materials m JOIN subjects s ON s.id=m.subject_id LEFT JOIN users u ON u.id=m.author_id LEFT JOIN material_progress mp ON mp.material_id=m.id AND mp.user_id=$2 WHERE ($1='' OR m.subject_id::text=$1) AND ($3='' OR $3=ANY(m.tags)) AND EXISTS (SELECT 1 FROM subject_members sm WHERE sm.subject_id=m.subject_id AND sm.user_id=$2) ORDER BY m.created_at DESC",
     [subjectId, req.user!.id, tag]
   );
   res.json(r.rows);
 });
 router.post('/', role('PROFESSOR'), upload.single('file'), async (req: AuthRequest, res) => {
   const { subjectId, title, description, type, url, tags, dueDate } = req.body;
-  if (!subjectId || !title || !type)
-    return res.status(400).json({ message: 'Preencha disciplina, título e tipo' });
+  if (!subjectId || !title || !type || !(await ownsSubject(subjectId, req.user!.id))) {
+    if (req.file) await fs.promises.unlink(req.file.path).catch(() => {});
+    return res.status(400).json({ message: 'Informe uma disciplina própria, título e tipo.' });
+  }
   if (req.file) {
     const valid = await validateMimeType(req.file.path);
     if (!valid) {
@@ -101,19 +105,26 @@ router.post('/', role('PROFESSOR'), upload.single('file'), async (req: AuthReque
       ]
     );
   }
-  await notifyAllStudents('Novo material', `${title} foi publicado no ClassHub.`, 'MATERIAL');
+  await notifyUsers(await enrolledStudentIds(subjectId), 'Novo material', `${title} foi publicado no ClassHub.`, 'MATERIAL');
   res.status(201).json(material);
 });
 router.patch('/:id/progress', role('ALUNO'), async (req: AuthRequest, res) => {
   const r = await pool.query(
-    'INSERT INTO material_progress(user_id,material_id,completed) VALUES($1,$2,$3) ON CONFLICT(user_id,material_id) DO UPDATE SET completed=EXCLUDED.completed,updated_at=NOW() RETURNING *',
+    'INSERT INTO material_progress(user_id,material_id,completed) SELECT $1,m.id,$3 FROM materials m JOIN subject_members sm ON sm.subject_id=m.subject_id WHERE m.id::text=$2 AND sm.user_id=$1 ON CONFLICT(user_id,material_id) DO UPDATE SET completed=EXCLUDED.completed,updated_at=NOW() RETURNING *',
     [req.user!.id, req.params.id, !!req.body.completed]
   );
+  if (!r.rowCount) return res.status(404).json({ message: 'Material não encontrado.' });
   res.json(r.rows[0]);
 });
-router.post('/:id/version', role('PROFESSOR'), upload.single('file'), async (req, res) => {
-  const m = await pool.query('SELECT version FROM materials WHERE id=$1', [req.params.id]);
-  if (!m.rowCount) return res.status(404).json({ message: 'Material não encontrado' });
+router.post('/:id/version', role('PROFESSOR'), upload.single('file'), async (req: AuthRequest, res) => {
+  const m = await pool.query(
+    'SELECT m.version FROM materials m JOIN subjects s ON s.id=m.subject_id WHERE m.id::text=$1 AND s.professor_id=$2',
+    [req.params.id, req.user!.id]
+  );
+  if (!m.rowCount) {
+    if (req.file) await fs.promises.unlink(req.file.path).catch(() => {});
+    return res.status(404).json({ message: 'Material não encontrado' });
+  }
   if (req.file) {
     const valid = await validateMimeType(req.file.path);
     if (!valid) {
@@ -133,15 +144,24 @@ router.post('/:id/version', role('PROFESSOR'), upload.single('file'), async (req
   ]);
   res.status(201).json(r.rows[0]);
 });
-router.get('/:id/versions', async (req, res) => {
+router.get('/:id/versions', async (req: AuthRequest, res) => {
   const r = await pool.query(
-    'SELECT * FROM material_versions WHERE material_id=$1 ORDER BY version DESC',
-    [req.params.id]
+    'SELECT v.* FROM material_versions v JOIN materials m ON m.id=v.material_id JOIN subject_members sm ON sm.subject_id=m.subject_id WHERE v.material_id=$1 AND sm.user_id=$2 ORDER BY v.version DESC',
+    [req.params.id, req.user!.id]
   );
   res.json(r.rows);
 });
-router.delete('/:id', roleOrAdmin('PROFESSOR'), async (req, res) => {
-  await pool.query('DELETE FROM materials WHERE id=$1', [req.params.id]);
+router.delete('/:id', roleOrAdmin('PROFESSOR'), async (req: AuthRequest, res) => {
+  const result = await pool.query(
+    `WITH removed AS (
+       DELETE FROM materials m USING subjects s WHERE m.id::text=$1 AND s.id=m.subject_id
+         AND (s.professor_id=$2 OR $3::boolean) RETURNING m.id
+     )
+     INSERT INTO audit_logs(user_id,action,metadata)
+     SELECT $2,'MATERIAL_DELETED',jsonb_build_object('materialId',id) FROM removed`,
+    [req.params.id, req.user!.id, await isUserAdmin(req.user!.id)]
+  );
+  if (!result.rowCount) return res.status(404).json({ message: 'Material não encontrado' });
   res.status(204).end();
 });
 export default router;

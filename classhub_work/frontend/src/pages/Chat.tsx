@@ -1,16 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, MessagesSquare, Send } from 'lucide-react';
 
-import { api, fileUrl, refreshSession } from '../lib/api';
+import { api, fileUrl, refreshSession, getRealtimeConnection } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../components/Toast';
 import { EmptyState, Skeleton } from '../components/Feedback';
-
-function wsBaseUrl() {
-  const base = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
-
-  return base.replace(/^http/, 'ws').replace(/\/api\/?$/, '');
-}
 
 export default function Chat() {
   const { user } = useAuth();
@@ -58,19 +52,23 @@ export default function Chat() {
   }, [toast]);
 
   useEffect(() => {
-    if (!localStorage.getItem('classhub_token')) return;
 
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let currentWs: WebSocket | null = null;
 
-    function connect() {
+    async function connect() {
       if (closed) return;
 
-      const token = localStorage.getItem('classhub_token');
-      if (!token) return;
-
-      const ws = new WebSocket(`${wsBaseUrl()}?token=${token}`);
+      let ws: WebSocket;
+      try {
+        const { url, protocols } = await getRealtimeConnection();
+        if (closed) return;
+        ws = new WebSocket(url, protocols);
+      } catch {
+        if (!closed) retry = setTimeout(connect, 2000);
+        return;
+      }
 
       currentWs = ws;
       wsRef.current = ws;
@@ -149,7 +147,6 @@ export default function Chat() {
             }
             toast.error('Sessão expirada. Entre novamente.');
 
-            localStorage.removeItem('classhub_token');
             localStorage.removeItem('classhub_refresh');
             localStorage.removeItem('classhub_user');
 

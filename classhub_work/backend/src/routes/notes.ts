@@ -1,8 +1,15 @@
 import { Router } from 'express';
+import { canAccessSubject } from '../lib/subjectAccess';
 import { pool } from '../lib/db';
 import { auth, AuthRequest } from '../middleware/auth';
 const router = Router();
 router.use(auth);
+router.use('/:subjectId', async (req: AuthRequest, res, next) => {
+  if (!(await canAccessSubject(req.params.subjectId, req.user!.id))) {
+    return res.status(404).json({ message: 'Disciplina não encontrada.' });
+  }
+  next();
+});
 router.get('/:subjectId', async (req: AuthRequest, res) => {
   const r = await pool.query('SELECT * FROM notes WHERE user_id=$1 AND subject_id=$2', [
     req.user!.id,

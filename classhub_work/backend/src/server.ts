@@ -1,14 +1,14 @@
-﻿import http from 'http';
-import jwt from 'jsonwebtoken';
+import http from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import app from './app';
 import { pool } from './lib/db';
 import { notifyUsers } from './lib/notify';
-import { getJwtSecret } from './lib/env';
 import { logger } from './lib/logger';
 import { ensureAdminSchema } from './lib/admin';
 import { ensureAuthSchema } from './lib/authSchema';
 import { ensureQuizSchema } from './lib/quizSchema';
+import { verifyRealtimeTicket } from './lib/realtime';
+import { canAccessSubject, enrolledStudentIds, ensureSubjectAccessSchema } from './lib/subjectAccess';
 import { initRedis, closeRedis } from './lib/rateLimit';
 import { wsRateLimit } from './lib/rateLimit';
 import { cleanupExpiredTokens, cleanupOldAuditLogs } from './lib/cleanup';
@@ -22,7 +22,9 @@ async function eventReminders() {
     let allUsers: string[] | null = null;
     for (const e of r.rows) {
       let ids: string[];
-      if (e.visibility === 'ALL') {
+      if (e.visibility === 'ALL' && e.subject_id) {
+        ids = await enrolledStudentIds(e.subject_id);
+      } else if (e.visibility === 'ALL') {
         if (!allUsers) {
           const users = await pool.query('SELECT id FROM users');
           allUsers = users.rows.map((x) => x.id);
@@ -37,6 +39,10 @@ async function eventReminders() {
       const when = new Date(e.event_date).toLocaleString('pt-BR', {
         timeZone: 'America/Sao_Paulo',
       });
+      if (e.visibility === 'SELECTED' && e.subject_id) {
+        const enrolled = new Set(await enrolledStudentIds(e.subject_id));
+        ids = ids.filter((id) => enrolled.has(id));
+      }
       await notifyUsers(
         ids,
         'Amanhã: ' + e.title,
@@ -55,7 +61,10 @@ const server = http.createServer(app);
 server.headersTimeout = 30000;
 server.requestTimeout = 30000;
 server.keepAliveTimeout = 5000;
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({
+  server,
+  handleProtocols: (protocols) => protocols.has('classhub') ? 'classhub' : false,
+});
 type ChatEntry = { ws: WebSocket; userId: string; name: string; avatar: string | null };
 const chatRooms = new Map<string, Set<ChatEntry>>();
 function chatLeave(socket: WebSocket, room: string) {
@@ -64,35 +73,40 @@ function chatLeave(socket: WebSocket, room: string) {
   for (const entry of [...set]) if (entry.ws === socket) set.delete(entry);
   if (!set.size) chatRooms.delete(room);
 }
-function chatBroadcast(room: string, data: string, exclude?: WebSocket) {
-  const set = chatRooms.get(room);
-  if (!set) return;
-  for (const entry of set) {
-    if (entry.ws === exclude) continue;
-    if (entry.ws.readyState === WebSocket.OPEN) entry.ws.send(data);
+async function roomRecipients(room: string): Promise<ChatEntry[]> {
+  const entries = [...(chatRooms.get(room) ?? [])];
+  if (!entries.length || !room.startsWith('subject:')) return entries;
+  const allowed = await pool.query('SELECT user_id FROM subject_members WHERE subject_id::text=$1', [room.slice('subject:'.length)])
+    .catch(() => ({ rows: [] }));
+  const ids = new Set(allowed.rows.map((row) => row.user_id));
+  return entries.filter((entry) => ids.has(entry.userId) && chatRooms.get(room)?.has(entry));
+}
+
+async function chatBroadcast(room: string, data: string, exclude?: WebSocket) {
+  for (const entry of await roomRecipients(room)) {
+    if (entry.ws !== exclude && entry.ws.readyState === WebSocket.OPEN) entry.ws.send(data);
   }
 }
-function chatPresence(room: string) {
-  const set = chatRooms.get(room);
-  if (!set) return;
-  const map = new Map<string, { id: string; name: string; avatar: string | null }>();
-  for (const entry of set)
-    map.set(entry.userId, { id: entry.userId, name: entry.name, avatar: entry.avatar });
-  const data = JSON.stringify({ type: 'presence', users: [...map.values()] });
-  for (const entry of set) if (entry.ws.readyState === WebSocket.OPEN) entry.ws.send(data);
+
+async function chatPresence(room: string) {
+  const entries = await roomRecipients(room);
+  const users = new Map(entries.map((entry) => [
+    entry.userId, { id: entry.userId, name: entry.name, avatar: entry.avatar },
+  ]));
+  const data = JSON.stringify({ type: 'presence', users: [...users.values()] });
+  for (const entry of entries) if (entry.ws.readyState === WebSocket.OPEN) entry.ws.send(data);
 }
 wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   let user: { id: string; name: string } | null = null;
   let joinedRoom = '';
   let dmRoom = '';
   try {
-    const cookieHeader = req.headers.cookie || '';
-    const cookies = Object.fromEntries(
-      cookieHeader.split('; ').map((c) => c.split('=').map(decodeURIComponent))
-    );
-    const token = cookies.access_token || new URL(req.url || '/', 'http://localhost').searchParams.get('token') || '';
-    const payload = jwt.verify(token, getJwtSecret()) as any;
-    user = { id: payload.id, name: payload.name };
+    const origin = req.headers.origin;
+    const allowed = [process.env.CLIENT_URL, 'http://localhost:5173', 'http://127.0.0.1:5173'];
+    if (origin && !allowed.includes(origin)) throw new Error('Origem inválida.');
+    const [protocol, ticket] = (req.headers['sec-websocket-protocol'] || '').split(',').map((value) => value.trim());
+    if (protocol !== 'classhub' || !ticket) throw new Error('Credencial ausente.');
+    user = verifyRealtimeTicket(ticket);
   } catch {
     ws.close(4001, 'Não autenticado');
     return;
@@ -114,10 +128,13 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     }
     if (msg?.type === 'join' && user) {
       const room = String(msg.subjectId || '');
-      if (!room) return;
+      if (!room || !(await canAccessSubject(room, user.id).catch(() => false))) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Disciplina indisponível.' }));
+        return;
+      }
       if (joinedRoom) {
         chatLeave(ws, joinedRoom);
-        chatPresence(joinedRoom);
+        void chatPresence(joinedRoom);
       }
       joinedRoom = 'subject:' + room;
       if (!chatRooms.has(joinedRoom)) chatRooms.set(joinedRoom, new Set());
@@ -128,7 +145,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       } catch {}
       chatRooms.get(joinedRoom)!.add({ ws, userId: user.id, name: user.name, avatar });
       ws.send(JSON.stringify({ type: 'joined', subjectId: room }));
-      chatPresence(joinedRoom);
+      void chatPresence(joinedRoom);
       return;
     }
     if (msg?.type === 'dm-join' && user) {
@@ -144,7 +161,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       return;
     }
     if (msg?.type === 'dm-typing' && user && dmRoom) {
-      chatBroadcast(
+      void chatBroadcast(
         dmRoom,
         JSON.stringify({
           type: 'dm-typing',
@@ -164,7 +181,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       }
       const rawContent = String(msg.content || '').trim().slice(0, 2000);
       const recipientId = String(msg.recipientId || '');
-      if (!rawContent || !recipientId) return;
+      if (!rawContent || !recipientId || dmRoom !== dmRoomKey(user.id, recipientId)) return;
       const content = sanitizeChatMessage(rawContent);
       try {
         const r = await pool.query(
@@ -172,7 +189,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
           [user.id, recipientId, content]
         );
         const m = r.rows[0];
-        chatBroadcast(
+        void chatBroadcast(
           dmRoom,
           JSON.stringify({
             type: 'dm-message',
@@ -205,7 +222,8 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
         ]);
         if (!r.rowCount) return;
         const m = r.rows[0];
-        chatBroadcast(
+        if (dmRoom !== dmRoomKey(user.id, m.recipient_id)) return;
+        void chatBroadcast(
           dmRoom,
           JSON.stringify({
             type: 'dm-message',
@@ -238,13 +256,14 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       if (!rawContent) return;
       const content = sanitizeChatMessage(rawContent);
       const room = joinedRoom;
+      if (!(await canAccessSubject(room.slice('subject:'.length), user.id).catch(() => false))) return;
       const self = [...(chatRooms.get(room) || [])].find((e) => e.ws === ws);
       try {
         const r = await pool.query(
           'INSERT INTO chat_messages(subject_id,user_id,content) VALUES($1,$2,$3) RETURNING id,created_at',
           [room.replace('subject:', ''), user.id, content]
         );
-        chatBroadcast(
+        void chatBroadcast(
           room,
           JSON.stringify({
             type: 'message',
@@ -266,8 +285,9 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       }
       return;
     }
-    if (msg?.type === 'typing' && user && joinedRoom) {
-      chatBroadcast(
+    if (msg?.type === 'typing' && user && joinedRoom &&
+        await canAccessSubject(joinedRoom.slice('subject:'.length), user.id).catch(() => false)) {
+      void chatBroadcast(
         joinedRoom,
         JSON.stringify({
           type: 'typing',
@@ -284,7 +304,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     if (joinedRoom) {
       const room = joinedRoom;
       chatLeave(ws, room);
-      chatPresence(room);
+      void chatPresence(room);
     }
     if (dmRoom) chatLeave(ws, dmRoom);
   });
@@ -293,6 +313,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
 async function start() {
   await ensureAuthSchema();
   await ensureQuizSchema();
+  await ensureSubjectAccessSchema();
   server.listen(port, async () => {
     logger.info(`ClassHub API em http://localhost:${port}`);
     if (!process.env.AI_API_KEY)

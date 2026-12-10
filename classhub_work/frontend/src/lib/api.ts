@@ -90,3 +90,10 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+export async function getRealtimeConnection(): Promise<{ url: string; protocols: string[] }> {
+  const { data } = await api.get<{ ticket: string }>('/realtime/ticket');
+  const backend = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
+  const url = backend.replace(/^http/, 'ws').replace(/\/api\/?$/, '');
+  return { url, protocols: ['classhub', data.ticket] };
+}
