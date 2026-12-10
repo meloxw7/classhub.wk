@@ -231,6 +231,7 @@ export function Materials() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [subjects, setSubjects] = useState<any[]>([]);
   const [subjectId, setSubjectId] = useState('');
   const [tag, setTag] = useState('');
@@ -327,6 +328,7 @@ export function Materials() {
       return;
     }
 
+    setUploadPercent(file ? 0 : null);
     setSending(true);
 
     try {
@@ -344,7 +346,11 @@ export function Materials() {
         formData.append('file', file);
       }
 
-      await api.post('/materials', formData);
+      await api.post('/materials', formData, {
+        onUploadProgress: ({ progress }) => {
+          if (file && progress !== undefined) setUploadPercent(Math.round(progress * 100));
+        },
+      });
 
       setForm((current) => ({
         ...current,
@@ -638,7 +644,7 @@ export function Materials() {
               {sending ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
-                  Publicando...
+{uploadPercent === null || uploadPercent >= 100 ? 'Publicando…' : 'Enviando arquivo… ' + uploadPercent + '%'}
                 </>
               ) : (
                 <>
@@ -1323,6 +1329,7 @@ export function Assignments() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [uploads, setUploads] = useState<Record<string, number>>({});
   const [subjects, setSubjects] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
   const [statusFilter, setStatusFilter] = useState('');
@@ -1378,18 +1385,29 @@ export function Assignments() {
   }, []);
 
   async function submit(id: string, file: File) {
+    if (file.size > 50 * 1024 * 1024) {
+      toast.error('O arquivo deve ter até 50 MB.');
+      return;
+    }
+    setUploads((current) => ({ ...current, [id]: 0 }));
     const formData = new FormData();
 
     formData.append('file', file);
 
     try {
-      await api.post(`/assignments/${id}/submit`, formData);
+      await api.post(`/assignments/${id}/submit`, formData, {
+        onUploadProgress: ({ progress }) => {
+          if (progress !== undefined) setUploads((current) => ({ ...current, [id]: Math.round(progress * 100) }));
+        },
+      });
 
       toast.success('Trabalho enviado com sucesso.');
 
       await load();
     } catch (error: any) {
       toast.error(error.response?.data?.message || 'Erro ao enviar');
+    } finally {
+      setUploads(({ [id]: _completed, ...remaining }) => remaining);
     }
   }
 
@@ -1576,11 +1594,18 @@ export function Assignments() {
                     </div>
                   )}
 
-                  <label className="btn-primary mt-4 cursor-pointer">
+                  <p className="muted mt-3 text-xs">Limite de 50 MB por arquivo.</p>
+                  {uploads[assignment.id] !== undefined && (
+                    <p role="status" className="mt-2 text-sm">
+                      {uploads[assignment.id] < 100 ? 'Enviando… ' + uploads[assignment.id] + '%' : 'Registrando entrega…'}
+                    </p>
+                  )}
+                  <label className="btn-primary mt-2 cursor-pointer">
                     <Upload size={16} />
                     {assignment.submission_id ? 'Enviar nova versão' : 'Enviar arquivo'}
                     <input
                       type="file"
+                      disabled={uploads[assignment.id] !== undefined}
                       className="hidden"
                       onChange={async (e) => {
                         const file = e.currentTarget.files?.[0];
