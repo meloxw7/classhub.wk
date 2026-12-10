@@ -49,6 +49,7 @@ export default function QuizPlayer() {
 
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
+  const [attemptCount, setAttemptCount] = useState(0);
   const [quiz, setQuiz] = useState<QuizData | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
@@ -79,6 +80,7 @@ export default function QuizPlayer() {
       if (!id) return;
       try {
         const { data } = await api.get(`/quizzes/${id}`);
+        setAttemptCount(Array.isArray(data.myAttempts) ? data.myAttempts.length : 0);
         setQuiz({ quiz: {
           id: data.id, title: data.title, description: data.description,
           timeLimitMinutes: data.time_limit_minutes, maxAttempts: data.max_attempts,
@@ -101,6 +103,7 @@ export default function QuizPlayer() {
     setStarting(true);
     try {
       const { data } = await api.post(`/quizzes/${id}/start`, {});
+      setAttemptCount((count) => count + 1);
       setQuiz(prev => prev ? { ...prev, attempt: data.attempt, questions: data.questions, quiz: { ...prev.quiz, ...data.quiz } } : null);
       if (data.quiz.timeLimitMinutes) {
         setTimeLeft(Math.max(0, Math.ceil((new Date(data.attempt.startedAt).getTime() + data.quiz.timeLimitMinutes * 60000 - Date.now()) / 1000)));
@@ -217,6 +220,7 @@ export default function QuizPlayer() {
   }
 
   if (!quiz) return null;
+  const canRetry = attemptCount < (quiz.quiz.maxAttempts ?? 1);
 
   if (!showResult && !quiz.attempt) {
     return (
@@ -242,8 +246,8 @@ export default function QuizPlayer() {
           <p className="flex items-center justify-center gap-2"><HelpCircle size={16} /> Questões dissertativas serão corrigidas pelo professor.</p>
           <p className="flex items-center justify-center gap-2"><Zap size={16} /> Nota mínima para aprovação: <strong>{quiz.quiz.passingScore}%</strong></p>
         </div>
-        <button onClick={startQuiz} disabled={starting} className="btn-primary w-full mt-6 py-3">
-          {starting ? 'Iniciando...' : 'Iniciar Quiz'}
+        <button onClick={startQuiz} disabled={starting || !canRetry} className="btn-primary w-full mt-6 py-3">
+          {starting ? 'Iniciando...' : canRetry ? 'Iniciar Quiz' : 'Tentativas esgotadas'}
         </button>
       </div>
     );
@@ -258,7 +262,8 @@ export default function QuizPlayer() {
           </div>
           <h2 className="section-title">{result.passed ? 'Aprovado!' : 'Reprovado'}</h2>
           <p className="text-3xl font-bold text-violet-600 mt-2">{result.score.toFixed(1)}%</p>
-          <p className="muted mt-2">Nota mínima: {quiz?.quiz.showCorrectAfter ? 'Gabarito disponível abaixo' : 'Gabarito não disponível'}</p>
+          <p className="muted mt-2">Nota mínima: {quiz.quiz.passingScore}%</p>
+          <p className="muted">{quiz.quiz.showCorrectAfter ? 'Gabarito disponível abaixo' : 'Gabarito não disponível'}</p>
         </div>
 
         <div className="grid gap-4 mb-8">
@@ -304,7 +309,19 @@ export default function QuizPlayer() {
 
         <div className="flex gap-3 justify-center">
           <button onClick={() => navigate('/quizzes')} className="btn-secondary">Voltar aos Quizzes</button>
-          <button onClick={() => { setShowResult(false); navigate(`/quiz/${id}`); }} className="btn-primary">Tentar Novamente</button>
+           {canRetry && (
+            <button onClick={() => {
+              setTimeLeft(null);
+              setShowResult(false);
+              setResult(null);
+              setCurrentIndex(0);
+              setAnswers({});
+              setFlagged(new Set());
+              savedAnswers.current = {};
+              savingAnswers.current = {};
+              setQuiz({ ...quiz, attempt: undefined });
+            }} className="btn-primary">Tentar novamente</button>
+          )}
         </div>
       </div>
     );

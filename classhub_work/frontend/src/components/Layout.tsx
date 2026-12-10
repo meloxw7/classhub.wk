@@ -68,6 +68,7 @@ export default function Layout() {
         ['/trabalhos', 'Trabalhos', ClipboardList],
         ['/quizzes', 'Quizzes', ClipboardList],
         ['/boletim', 'Boletim', GraduationCap],
+        ...(user?.role === 'PROFESSOR' ? [['/professor', 'Painel do professor', GraduationCap] as const] : []),
       ],
     ],
     [
@@ -89,6 +90,19 @@ export default function Layout() {
       ],
     ],
   ];
+  const path = location.pathname;
+  const routedTitle = groups.flatMap(([, links]) => links).find(([url]) => url === path)?.[1];
+  const pageTitle = path === '/' ? 'Visão geral'
+    : path === '/perfil' ? 'Meu perfil'
+    : path.startsWith('/perfil/') ? 'Perfil'
+    : path === '/notificacoes' ? 'Notificações'
+    : path.startsWith('/disciplinas/') ? 'Disciplina'
+    : path.endsWith('/results') ? 'Resultados do quiz'
+    : path === '/quiz/new/build' ? 'Novo quiz'
+    : path.endsWith('/build') ? 'Configurações do quiz'
+    : path.startsWith('/quiz/') ? 'Quiz'
+    : routedTitle ?? 'ClassHub';
+
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-slate-950">
       <CommandPalette />
@@ -153,22 +167,7 @@ export default function Layout() {
               <Bell size={17} className="transition-transform duration-200 group-aria-[current=page]:scale-110 shrink-0" />
               Notificações{unread > 0 && <span className="ml-auto badge">{unread}</span>}
             </NavLink>
-            {user?.role === 'PROFESSOR' && (
-              <NavLink
-                to="/professor"
-                onClick={() => setOpen(false)}
-                className={({ isActive }) =>
-                  `group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 ${
-                    isActive
-                      ? 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200'
-                  }`
-                }
-              >
-                <GraduationCap size={17} className="transition-transform duration-200 group-aria-[current=page]:scale-110 shrink-0" />
-                Painel do professor
-              </NavLink>
-            )}
+
           </div>
         </nav>
         <NavLink
@@ -216,16 +215,7 @@ export default function Layout() {
           <button type="button" className="md:hidden" aria-label="Abrir menu lateral" aria-expanded={open} aria-controls="classhub-sidebar" onClick={() => setOpen(true)}>
             <Menu />
           </button>
-          {location.pathname === '/' && user?.role === 'ALUNO' ? (
-            <h1 className="text-base font-semibold">Visão geral</h1>
-          ) : (
-            <div>
-              <h1 className="font-bold text-lg">Olá, {user?.name?.split(' ')[0]} 👋</h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Tudo organizado em um só lugar.
-              </p>
-            </div>
-          )}
+          <h1 className="min-w-0 truncate text-base font-semibold">{pageTitle}</h1>
           <div className="ml-auto flex items-center gap-2">
             <button
               onClick={openCommandPalette}
