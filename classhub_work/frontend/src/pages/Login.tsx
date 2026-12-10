@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { GraduationCap, Loader2, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowRight, GraduationCap, Loader2, Mail } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { Navigate, Link } from 'react-router-dom';
 import PasswordInput from '../components/PasswordInput';
@@ -34,109 +34,79 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen grid lg:grid-cols-2 bg-slate-950">
-      <div className="hidden lg:flex flex-col justify-center p-16 relative overflow-hidden bg-gradient-to-br from-slate-950 via-violet-950 to-slate-900 text-white">
-        <div className="absolute -top-32 -right-32 w-96 h-96 bg-violet-600/20 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-24 w-96 h-96 bg-violet-400/10 rounded-full blur-3xl" />
-        <div className="relative">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-lg shadow-violet-950/50 flex items-center justify-center mb-5">
-            <GraduationCap size={28} />
-          </div>
-          <div className="text-4xl font-black">
-            Class<span className="text-violet-400">Hub</span>
-          </div>
-          <p className="text-slate-300 text-xl mt-5 max-w-lg">
-            Portal acadêmico integrado para materiais, notas, prazos, trabalhos e colaboração.
-          </p>
-          <div className="mt-10 space-y-4 text-slate-300">
-            <p className="flex items-center gap-3">
-              <span className="w-9 h-9 rounded-full bg-white/10 text-violet-300 flex items-center justify-center shrink-0">
-                <GraduationCap size={18} />
-              </span>
-              <span>Experiência separada para aluno e professor</span>
-            </p>
-            <p className="flex items-center gap-3">
-              <span className="w-9 h-9 rounded-full bg-white/10 text-violet-300 flex items-center justify-center shrink-0">
-                <ShieldCheck size={18} />
-              </span>
-              <span>Autenticação e permissões por perfil</span>
-            </p>
-            <p className="flex items-center gap-3">
-              <span className="w-9 h-9 rounded-full bg-white/10 text-violet-300 flex items-center justify-center shrink-0">
-                <Lock size={18} />
-              </span>
-              <span>Conteúdos e anotações persistidos no PostgreSQL</span>
-            </p>
-          </div>
+    <main className="min-h-dvh bg-[#f7f7fc] text-slate-900 dark:bg-[#0b0d17] dark:text-slate-100 lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)]">
+      <aside className="relative isolate hidden min-h-dvh flex-col overflow-hidden bg-[#17102f] p-12 text-white lg:flex xl:p-16">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_85%_10%,#5931a8,transparent_58%),radial-gradient(ellipse_at_20%_105%,#33216f,transparent_60%)]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-56 -right-44 -z-10 size-[38rem] rounded-full border border-violet-200/15 ring-[64px] ring-violet-200/5" />
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 place-items-center rounded-2xl bg-violet-500 text-white"><GraduationCap size={23} aria-hidden="true" /></span>
+          <span className="text-2xl font-black tracking-tight">Class<span className="text-violet-300">Hub</span></span>
         </div>
-      </div>
-      <div className="bg-slate-50 flex items-center justify-center p-6">
-        <form onSubmit={submit} className="card fade-rise w-full max-w-md p-7">
-          <div className="mb-7">
-            <div className="lg:hidden flex items-center gap-3 mb-6">
-              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white flex items-center justify-center shadow-md shadow-violet-200 shrink-0">
-                <GraduationCap size={22} />
-              </div>
-              <div className="text-2xl font-black">
-                Class<span className="text-violet-600">Hub</span>
-              </div>
+        <div className="my-auto max-w-lg py-10">
+          <p className="text-sm font-semibold text-violet-200">Portal acadêmico</p>
+          <p className="mt-4 text-5xl font-bold leading-[1.08] tracking-tight xl:text-6xl">Acompanhe suas disciplinas.</p>
+          <p className="mt-5 max-w-sm text-base leading-relaxed text-violet-100">Consulte materiais, prazos e avaliações da sua turma.</p>
+        </div>
+      </aside>
+
+      <section className="flex min-h-dvh items-center justify-center px-5 py-10 sm:px-10">
+        <div className="w-full max-w-md">
+          <div className="mb-6 flex items-center gap-3 lg:hidden">
+            <span className="grid size-10 place-items-center rounded-xl bg-violet-600 text-white"><GraduationCap size={22} aria-hidden="true" /></span>
+            <span className="text-xl font-black tracking-tight">Class<span className="text-violet-600 dark:text-violet-300">Hub</span></span>
+          </div>
+          <form onSubmit={submit} className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-violet-950/5 dark:border-slate-800 dark:bg-[#151827] dark:shadow-black/20 sm:p-8">
+            <div className="mb-7">
+              <h1 className="text-3xl font-bold tracking-tight">Entrar</h1>
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Acesse sua conta de aluno ou professor.</p>
             </div>
-            <h1 className="text-2xl font-black">Entrar</h1>
-            <p className="muted mt-1">Acesse seu ambiente acadêmico.</p>
-          </div>
-          {error && (
-            <div role="alert" className="rounded-xl bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 p-3 text-sm mb-4">{error}</div>
-          )}
-          <label className="label">E-mail</label>
-          <div className="relative mb-4">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={17} />
-            <input
-              className="input pl-10"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <label className="label">Senha</label>
-          <PasswordInput
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-          <div className="flex items-center justify-between gap-3 mt-4">
-            <label className="flex items-center gap-2 select-none cursor-pointer">
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={(e) => setRemember(e.target.checked)}
-                className="w-4 h-4 accent-violet-600"
-              />
-              <span className="text-sm text-slate-600">Lembrar de mim (30 dias)</span>
-            </label>
-            <Link to="/resetar-senha" className="text-sm text-violet-600 font-semibold shrink-0">
-              Esqueci minha senha
-            </Link>
-          </div>
-          {needsCode && (
-              <div className="mb-4">
-                <label className="label" htmlFor="login-code">Código de autenticação ou de backup</label>
-                <input id="login-code" className="input" required autoComplete="one-time-code" value={code}
-                  onChange={(event) => setCode(event.target.value)} />
+
+            {error && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">{error}</p>}
+
+            <div className="space-y-4">
+              <div>
+                <label className="label" htmlFor="login-email">E-mail</label>
+                <div className="relative">
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} aria-hidden="true" />
+                  <input id="login-email" className="input min-h-11 pl-10" type="email" autoComplete="username"
+                    value={email} onChange={(event) => setEmail(event.target.value)} required />
+                </div>
               </div>
-            )}
-            <button disabled={loading} className="btn-primary w-full mt-6">
-            {loading ? <Loader2 size={18} className="animate-spin" /> : null}
-            {loading ? 'Entrando...' : 'Entrar'}
-          </button>
-          <p className="text-center mt-4 text-sm text-slate-600">
-            Não tem conta?{' '}
-            <Link to="/cadastro" className="text-violet-600 font-semibold">
-              Criar conta
-            </Link>
-          </p>
-        </form>
-      </div>
-    </div>
+              <div>
+                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <label className="label !mb-0" htmlFor="login-password">Senha</label>
+                  <Link to="/resetar-senha" className="text-sm font-semibold text-violet-700 underline-offset-4 hover:underline dark:text-violet-300">Esqueci minha senha</Link>
+                </div>
+                <PasswordInput id="login-password" className="input min-h-11 pl-10 pr-10" autoComplete="current-password"
+                  value={password} onChange={(event) => setPassword(event.target.value)} required />
+              </div>
+
+              {needsCode && (
+                <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 dark:border-violet-900 dark:bg-violet-950/45">
+                  <label className="label" htmlFor="login-code">Código de autenticação ou de backup</label>
+                  <input id="login-code" className="input min-h-11" required autoComplete="one-time-code" value={code}
+                    onChange={(event) => setCode(event.target.value)} />
+                </div>
+              )}
+
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)}
+                  className="size-4 shrink-0 accent-violet-600" />
+                Manter sessão por 30 dias
+              </label>
+            </div>
+
+            <button type="submit" disabled={loading} className="btn-primary mt-4 min-h-11 w-full justify-center">
+              {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
+              {loading ? 'Entrando...' : 'Entrar'}
+            </button>
+            <p className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
+              Ainda não tem conta?{' '}
+              <Link to="/cadastro" className="font-semibold text-violet-700 underline-offset-4 hover:underline dark:text-violet-300">Criar conta</Link>
+            </p>
+          </form>
+        </div>
+      </section>
+    </main>
   );
 }
