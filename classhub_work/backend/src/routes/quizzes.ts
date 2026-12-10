@@ -221,13 +221,13 @@ router.post('/:id/start', role('ALUNO'), validate(quizStartSchema), async (req: 
   let attempt = existing.rows[0];
   const resumed = Boolean(attempt);
   const now = Date.now();
+  if (quiz.available_from && new Date(quiz.available_from).getTime() > now) {
+    return res.status(403).json({ message: 'Quiz ainda não disponível' });
+  }
+  if (quiz.available_until && new Date(quiz.available_until).getTime() <= now) {
+    return res.status(403).json({ message: 'Quiz expirado' });
+  }
   if (!attempt) {
-    if (quiz.available_from && new Date(quiz.available_from).getTime() > now) {
-      return res.status(403).json({ message: 'Quiz ainda não disponível' });
-    }
-    if (quiz.available_until && new Date(quiz.available_until).getTime() <= now) {
-      return res.status(403).json({ message: 'Quiz expirado' });
-    }
     const count = await pool.query('SELECT COUNT(*)::int AS count FROM quiz_attempts WHERE quiz_id=$1 AND student_id=$2', [id, userId]);
     if (count.rows[0].count >= quiz.max_attempts) {
       return res.status(403).json({ message: 'Número máximo de tentativas atingido' });

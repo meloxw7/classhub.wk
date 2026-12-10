@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useToast } from '../components/Toast';
+import { useConfirm } from '../components/ConfirmDialog';
 
 interface Question {
   id: string;
@@ -46,6 +47,7 @@ export default function QuizPlayer() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const toast = useToast();
+  const confirm = useConfirm();
 
   const [loading, setLoading] = useState(true);
   const [starting, setStarting] = useState(false);
@@ -214,6 +216,16 @@ export default function QuizPlayer() {
       return !!ans.selectedOptionId;
     }
     return !!ans.textAnswer?.trim();
+  }
+
+  async function confirmFinish() {
+    const blank = quiz?.questions.filter((question) => !isAnswered(question)).length ?? 0;
+    if (blank > 0 && !(await confirm({
+      title: 'Finalizar com questões em branco?',
+      text: blank === 1 ? 'Você deixou 1 questão em branco.' : 'Você deixou ' + blank + ' questões em branco.',
+      confirmLabel: 'Finalizar quiz',
+    }))) return;
+    await handleFinish();
   }
 
   function progressPercent() {
@@ -459,7 +471,7 @@ export default function QuizPlayer() {
               <Flag size={16} className="mr-1" /> {flagged.has(currentQuestion?.id || '') ? 'Desmarcar' : 'Marcar'}
             </button>
             {currentIndex >= (quiz?.questions.length || 1) - 1 && !showResult && !submitting && (
-              <button onClick={() => handleFinish()} disabled={submitting} className="btn-primary">
+              <button onClick={confirmFinish} disabled={submitting} className="btn-primary">
                 {submitting ? 'Finalizando...' : 'Finalizar Quiz'}
               </button>
             )}
