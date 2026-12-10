@@ -74,16 +74,26 @@ function urgency(dueDate: string) {
 export default function Dashboard() {
   const { user } = useAuth();
   const toast = useToast();
+  const isStudent = user?.role === 'ALUNO';
 
   const [loading, setLoading] = useState(true);
   const [assignments, setAssignments] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
   const [subjects, setSubjects] = useState<any[]>([]);
 
+  const [study, setStudy] = useState<Array<{id: string; name: string; total: number; completed: number}>>([]);
+
+  useEffect(() => {
+    if (!isStudent) return;
+    let active = true;
+    api.get('/progress').then(({ data }) => { if (active) setStudy(data); }).catch(() => {});
+    return () => { active = false; };
+  }, [isStudent]);
+
   useEffect(() => {
     let mounted = true;
 
-    Promise.all([api.get('/assignments'), api.get('/events'), api.get('/subjects')])
+    Promise.all([api.get('/assignments'), isStudent ? Promise.resolve({ data: [] }) : api.get('/events'), api.get('/subjects')])
       .then(([a, b, c]) => {
         if (!mounted) return;
         setAssignments(a.data);
@@ -100,11 +110,9 @@ export default function Dashboard() {
     return () => {
       mounted = false;
     };
-  }, [toast]);
+  }, [isStudent, toast]);
 
   const now = new Date();
-
-  const isStudent = user?.role === 'ALUNO';
 
   const pending = isStudent
     ? assignments.filter((a) => !a.submission_id && new Date(a.due_date) >= now)
@@ -212,6 +220,39 @@ export default function Dashboard() {
           bg: pendingGradingCount ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400' : 'bg-slate-50 text-slate-400 dark:bg-slate-800/60 dark:text-slate-500',
         },
       ];
+
+  if (isStudent) {
+    const nextStudy = study.find((subject) => subject.completed > 0 && subject.completed < subject.total)
+      ?? study.find((subject) => subject.completed < subject.total);
+    return (
+      <div className="space-y-5">
+        <section className="card border-violet-200 bg-violet-50 p-6 dark:border-violet-900 dark:bg-violet-950/30">
+          <h2 className="section-title">Próxima entrega</h2>
+          {loading ? <Skeleton className="mt-3 h-12" /> : nextUp ? (
+            <>
+              <p className="mt-2 text-lg font-semibold">{nextUp.title}</p>
+              <p className="muted">Prazo {new Date(nextUp.due_date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>
+              <Link className="btn-primary mt-4" to="/trabalhos">Ver trabalhos <ArrowRight size={16} /></Link>
+            </>
+          ) : <p className="muted mt-2">Nenhuma entrega pendente com prazo futuro.</p>}
+        </section>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className="card p-6">
+            <h2 className="section-title">Continuar estudando</h2>
+            {nextStudy && <p className="muted mt-2">{nextStudy.name} · {nextStudy.completed} de {nextStudy.total} materiais concluídos</p>}
+            <Link className="btn-secondary mt-4" to={nextStudy ? `/disciplinas/${nextStudy.id}` : "/materiais"}>Abrir materiais <ArrowRight size={16} /></Link>
+          </section>
+          <section className="card p-6">
+            <h2 className="section-title">Minhas disciplinas</h2>
+            {loading ? <Skeleton className="mt-3 h-12" /> : subjects.length ? (
+              <ul className="mt-3 space-y-2">{subjects.slice(0, 4).map((subject) => <li key={subject.id}><Link className="hover:underline" to={`/disciplinas/${subject.id}`}>{subject.name}</Link></li>)}</ul>
+            ) : <p className="muted mt-2">Nenhuma disciplina disponível.</p>}
+            <Link className="btn-secondary mt-4" to="/disciplinas">Ver disciplinas <ArrowRight size={16} /></Link>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>

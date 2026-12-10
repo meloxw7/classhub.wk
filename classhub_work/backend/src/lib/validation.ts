@@ -112,6 +112,72 @@ export const twoFactorDisableSchema = z.object({
   token: z.string().regex(/^\d{6}$/, 'Código deve ter 6 dígitos'),
 });
 
+const quizOptionSchema = z.object({
+  text: z.string().min(1, 'Texto da opção obrigatório'),
+  isCorrect: z.boolean(),
+});
+
+const quizQuestionSchema = z.object({
+  text: z.string().min(5, 'Questão deve ter pelo menos 5 caracteres'),
+  type: z.enum(['MULTIPLE_CHOICE', 'TRUE_FALSE', 'SHORT_ANSWER', 'ESSAY']),
+  points: z.number().positive().default(1),
+  explanation: z.string().optional(),
+  options: z.array(quizOptionSchema).optional(),
+}).refine((data) => {
+  if (data.type === 'MULTIPLE_CHOICE' || data.type === 'TRUE_FALSE') {
+    return data.options && data.options.length >= 2 && data.options.some(o => o.isCorrect);
+  }
+  return true;
+}, { message: 'Questões de múltipla escolha precisam de pelo menos 2 opções com uma correta' });
+
+export const quizCreateSchema = z.object({
+  subjectId: z.string().uuid('ID de disciplina inválido'),
+  title: z.string().min(3, 'Título deve ter pelo menos 3 caracteres').max(200),
+  description: z.string().optional(),
+  timeLimitMinutes: z.number().int().positive().optional().nullable(),
+  maxAttempts: z.number().int().min(1).max(10).default(1),
+  shuffleQuestions: z.boolean().default(true),
+  shuffleOptions: z.boolean().default(true),
+  showCorrectAfter: z.boolean().default(true),
+  passingScore: z.number().min(0).max(100).default(60),
+  availableFrom: z.string().datetime().optional().nullable(),
+  availableUntil: z.string().datetime().optional().nullable(),
+  questions: z.array(quizQuestionSchema).min(1, 'Pelo menos uma questão obrigatória'),
+});
+
+export const quizUpdateSchema = z.object({
+  title: z.string().min(3).max(200).optional(),
+  description: z.string().optional(),
+  timeLimitMinutes: z.number().int().positive().optional().nullable(),
+  maxAttempts: z.number().int().min(1).max(10).optional(),
+  shuffleQuestions: z.boolean().optional(),
+  shuffleOptions: z.boolean().optional(),
+  showCorrectAfter: z.boolean().optional(),
+  passingScore: z.number().min(0).max(100).optional(),
+  availableFrom: z.string().datetime().optional().nullable(),
+  availableUntil: z.string().datetime().optional().nullable(),
+});
+
+export const quizStartSchema = z.object({});
+
+export const quizAnswerSchema = z.object({
+  questionId: z.string().uuid('ID de questão inválido'),
+  selectedOptionId: z.string().uuid().optional(),
+  textAnswer: z.string().optional(),
+}).refine((data) => data.selectedOptionId || data.textAnswer, {
+  message: 'Opção ou resposta textual obrigatória'
+});
+
+export const quizFinishSchema = z.object({});
+
+export const quizGradeSchema = z.object({
+  answers: z.array(z.object({
+    questionId: z.string().uuid(),
+    isCorrect: z.boolean(),
+    pointsEarned: z.number().min(0),
+  })).min(1),
+});
+
 export function validate(schema: z.ZodSchema) {
   return (req: any, res: any, next: any) => {
     const result = schema.safeParse(req.body);

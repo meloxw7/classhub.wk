@@ -66,6 +66,7 @@ export default function Layout() {
         ['/notas', 'Bloco de notas', NotebookPen],
         ['/agenda', 'Agenda', CalendarDays],
         ['/trabalhos', 'Trabalhos', ClipboardList],
+        ['/quizzes', 'Quizzes', ClipboardList],
         ['/boletim', 'Boletim', GraduationCap],
       ],
     ],

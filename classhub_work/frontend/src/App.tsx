@@ -6,6 +6,10 @@ import Register from './pages/Register';
 import ResetPassword from './pages/ResetPassword';
 import Dashboard from './pages/Dashboard';
 import SubjectDetail from './pages/SubjectDetail';
+import QuizList from './pages/QuizList';
+import QuizPlayer from './pages/QuizPlayer';
+import QuizBuilder from './pages/QuizBuilder';
+import QuizResults from './pages/QuizResults';
 import {
   Subjects,
   Materials,
@@ -70,6 +74,10 @@ export default function App() {
               <Route path="/chat" element={<Chat />} />
               <Route path="/forum" element={<Navigate to="/social" replace />} />
               <Route path="/notificacoes" element={<Notifications />} />
+              <Route path="/quizzes" element={<QuizList />} />
+              <Route path="/quiz/:id" element={<QuizPlayer />} />
+              <Route path="/quiz/:id/build" element={<RequireRole role="PROFESSOR"><QuizBuilder /></RequireRole>} />
+              <Route path="/quiz/:id/results" element={<RequireRole role="PROFESSOR"><QuizResults /></RequireRole>} />
               <Route
                 path="/professor"
                 element={
@@ -78,6 +86,7 @@ export default function App() {
                   </RequireRole>
                 }
               />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

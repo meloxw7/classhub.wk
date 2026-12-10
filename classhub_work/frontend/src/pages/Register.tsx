@@ -128,7 +128,7 @@ export default function Register() {
             <p className="muted mt-1">Responda o cadastro para entrar no ambiente acadêmico.</p>
           </div>
           {error && (
-            <div className="rounded-xl bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 p-3 text-sm mb-4">{error}</div>
+            <div role="alert" className="rounded-xl bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 p-3 text-sm mb-4">{error}</div>
           )}
 
           <div className="grid grid-cols-2 gap-2 mb-5">
@@ -184,6 +184,7 @@ export default function Register() {
           <div className="grid grid-cols-2 gap-3 mb-4">
             <div>
               <label className="label">Senha</label>
+              <p className="muted mb-2 text-xs">Use pelo menos 12 caracteres. Misture maiúsculas, minúsculas, números e símbolos.</p>
               <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

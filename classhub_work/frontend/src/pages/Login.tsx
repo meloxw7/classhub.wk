@@ -11,6 +11,8 @@ export default function Login() {
     [remember, setRemember] = useState(true),
     [error, setError] = useState(''),
     [loading, setLoading] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState('');
 
   if (user) return <Navigate to="/" replace />;
 
@@ -19,9 +21,13 @@ export default function Login() {
     setLoading(true);
     setError('');
     try {
-      await login(email, password, remember);
+      const normalizedCode = code.trim();
+      const challenge = !needsCode ? undefined : /^\d{6}$/.test(normalizedCode)
+        ? { twoFactorToken: normalizedCode }
+        : { twoFactorBackupCode: normalizedCode };
+      if (!(await login(email.trim(), password, remember, challenge))) setNeedsCode(true);
     } catch (e: any) {
-      setError(e.response?.data?.message || 'Não foi possível entrar.');
+      setError(e.response?.data?.message || 'Não foi possível conectar ao ClassHub. Tente novamente em instantes.');
     } finally {
       setLoading(false);
     }
@@ -79,7 +85,7 @@ export default function Login() {
             <p className="muted mt-1">Acesse seu ambiente acadêmico.</p>
           </div>
           {error && (
-            <div className="rounded-xl bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 p-3 text-sm mb-4">{error}</div>
+            <div role="alert" className="rounded-xl bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300 p-3 text-sm mb-4">{error}</div>
           )}
           <label className="label">E-mail</label>
           <div className="relative mb-4">
@@ -112,7 +118,14 @@ export default function Login() {
               Esqueci minha senha
             </Link>
           </div>
-          <button disabled={loading} className="btn-primary w-full mt-6">
+          {needsCode && (
+              <div className="mb-4">
+                <label className="label" htmlFor="login-code">Código de autenticação ou de backup</label>
+                <input id="login-code" className="input" required autoComplete="one-time-code" value={code}
+                  onChange={(event) => setCode(event.target.value)} />
+              </div>
+            )}
+            <button disabled={loading} className="btn-primary w-full mt-6">
             {loading ? <Loader2 size={18} className="animate-spin" /> : null}
             {loading ? 'Entrando...' : 'Entrar'}
           </button>

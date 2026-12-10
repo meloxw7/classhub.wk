@@ -1,7 +1,116 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
-DROP TABLE IF EXISTS push_subscriptions, password_resets, refresh_tokens, notifications, event_targets, abnt_references, flashcards, direct_messages, social_poll_votes, social_comments, social_likes, social_posts, follows, study_posts, study_rooms, chat_messages, material_progress, material_versions, submissions, assignments, forum_replies, forum_questions, notes, materials, notices, events, subjects, users, login_attempts, audit_logs CASCADE;
+DROP TABLE IF EXISTS quiz_answers, quiz_attempts, quiz_options, quiz_questions, quizzes, xp_log, user_badges, badges, user_gamification, push_subscriptions, password_resets, refresh_tokens, notifications, event_targets, abnt_references, flashcards, direct_messages, social_poll_votes, social_comments, social_likes, social_posts, follows, study_posts, study_rooms, chat_messages, material_progress, material_versions, submissions, assignments, forum_replies, forum_questions, notes, materials, notices, events, subjects, users, login_attempts, audit_logs CASCADE;
 CREATE TABLE users (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(120) NOT NULL, email VARCHAR(180) UNIQUE NOT NULL, password_hash TEXT NOT NULL, role VARCHAR(20) NOT NULL CHECK (role IN ('PROFESSOR','ALUNO')), avatar_path TEXT, course VARCHAR(120), semester VARCHAR(30), ra VARCHAR(40), institution VARCHAR(120), bio VARCHAR(300), username VARCHAR(20) UNIQUE, two_factor_secret TEXT, two_factor_enabled BOOLEAN NOT NULL DEFAULT FALSE, two_factor_backup_codes TEXT[], created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+
 CREATE TABLE subjects (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(160) NOT NULL, code VARCHAR(50), professor_id UUID REFERENCES users(id) ON DELETE SET NULL, semester VARCHAR(30) DEFAULT '26.2', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+
+-- Quiz System
+CREATE TABLE quizzes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title VARCHAR(200) NOT NULL,
+  description TEXT,
+  time_limit_minutes INTEGER,
+  max_attempts INTEGER DEFAULT 1,
+  shuffle_questions BOOLEAN DEFAULT TRUE,
+  shuffle_options BOOLEAN DEFAULT TRUE,
+  show_correct_after BOOLEAN DEFAULT TRUE,
+  passing_score NUMERIC(5,2) DEFAULT 60,
+  available_from TIMESTAMPTZ,
+  available_until TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE quiz_questions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  quiz_id UUID NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  question_text TEXT NOT NULL,
+  question_type VARCHAR(20) NOT NULL CHECK (question_type IN ('MULTIPLE_CHOICE','TRUE_FALSE','SHORT_ANSWER','ESSAY')),
+  points NUMERIC(5,2) DEFAULT 1,
+  explanation TEXT,
+  order_index INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE quiz_options (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  question_id UUID NOT NULL REFERENCES quiz_questions(id) ON DELETE CASCADE,
+  option_text TEXT NOT NULL,
+  is_correct BOOLEAN NOT NULL DEFAULT FALSE,
+  order_index INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE quiz_attempts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  quiz_id UUID NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finished_at TIMESTAMPTZ,
+  score NUMERIC(5,2),
+  passed BOOLEAN,
+  time_spent_seconds INTEGER,
+  ip_address VARCHAR(45),
+  user_agent TEXT
+);
+
+CREATE TABLE quiz_answers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  attempt_id UUID NOT NULL REFERENCES quiz_attempts(id) ON DELETE CASCADE,
+  question_id UUID NOT NULL REFERENCES quiz_questions(id) ON DELETE CASCADE,
+  selected_option_id UUID REFERENCES quiz_options(id) ON DELETE SET NULL,
+  text_answer TEXT,
+  is_correct BOOLEAN,
+  points_earned NUMERIC(5,2) DEFAULT 0,
+  graded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  graded_at TIMESTAMPTZ
+);
+
+-- Gamification
+CREATE TABLE badges (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(50) UNIQUE NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  description TEXT NOT NULL,
+  icon VARCHAR(100) NOT NULL,
+  category VARCHAR(30) NOT NULL CHECK (category IN ('ACADEMIC','SOCIAL','ENGAGEMENT','SPECIAL')),
+  rarity VARCHAR(20) DEFAULT 'COMMON' CHECK (rarity IN ('COMMON','RARE','EPIC','LEGENDARY')),
+  xp_reward INTEGER DEFAULT 0,
+  condition_json JSONB NOT NULL,
+  is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE user_badges (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  badge_id UUID NOT NULL REFERENCES badges(id) ON DELETE CASCADE,
+  earned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  context_json JSONB,
+  UNIQUE(user_id, badge_id)
+);
+
+CREATE TABLE user_gamification (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  total_xp INTEGER NOT NULL DEFAULT 0,
+  current_level INTEGER NOT NULL DEFAULT 1,
+  xp_to_next_level INTEGER NOT NULL DEFAULT 1000,
+  current_streak INTEGER NOT NULL DEFAULT 0,
+  longest_streak INTEGER NOT NULL DEFAULT 0,
+  last_activity_date DATE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE xp_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_type VARCHAR(50) NOT NULL,
+  xp_amount INTEGER NOT NULL,
+  reference_id UUID,
+  metadata JSONB DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE TABLE materials (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), subject_id UUID NOT NULL REFERENCES subjects(id) ON DELETE CASCADE, author_id UUID REFERENCES users(id) ON DELETE SET NULL, title VARCHAR(200) NOT NULL, description TEXT, type VARCHAR(30) NOT NULL CHECK (type IN ('VIDEO','PDF','LINK','EXERCICIO','PROVA')), url TEXT, file_path TEXT, tags TEXT[] DEFAULT '{}', version INTEGER NOT NULL DEFAULT 1, due_date TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE TABLE material_versions (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), material_id UUID NOT NULL REFERENCES materials(id) ON DELETE CASCADE, version INTEGER NOT NULL, file_path TEXT, file_name TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(material_id, version));
 CREATE TABLE material_progress (user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, material_id UUID NOT NULL REFERENCES materials(id) ON DELETE CASCADE, completed BOOLEAN NOT NULL DEFAULT FALSE, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(user_id, material_id));
@@ -30,4 +139,4 @@ CREATE TABLE social_comments (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), pos
 CREATE TABLE social_poll_votes (post_id UUID NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, option_index INTEGER NOT NULL CHECK (option_index >= 0), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(post_id, user_id));
 CREATE TABLE direct_messages (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, type VARCHAR(10) NOT NULL DEFAULT 'TEXT' CHECK (type IN ('TEXT','IMAGE','AUDIO')), content TEXT NOT NULL DEFAULT '', file_path TEXT, file_name TEXT, file_size BIGINT, duration_ms INTEGER, read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 CREATE TABLE flashcards (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE, subject_id UUID REFERENCES subjects(id) ON DELETE SET NULL, material_id UUID REFERENCES materials(id) ON DELETE SET NULL, front TEXT NOT NULL, back TEXT NOT NULL, box INTEGER NOT NULL DEFAULT 1 CHECK (box BETWEEN 1 AND 5), due_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_reviewed_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
-CREATE INDEX idx_materials_subject ON materials(subject_id); CREATE INDEX idx_events_date ON events(event_date); CREATE INDEX idx_event_targets_user ON event_targets(user_id); CREATE INDEX idx_assignments_due ON assignments(due_date); CREATE INDEX idx_notifications_user ON notifications(user_id, created_at DESC); CREATE INDEX idx_abnt_refs_user ON abnt_references(user_id); CREATE INDEX idx_chat_subject ON chat_messages(subject_id, created_at DESC); CREATE INDEX idx_refresh_tokens_user ON refresh_tokens(user_id); CREATE INDEX idx_social_posts_author ON social_posts(author_id, created_at DESC); CREATE INDEX idx_follows_following ON follows(following_id); CREATE INDEX idx_social_poll_votes_post ON social_poll_votes(post_id); CREATE INDEX idx_dm_sender ON direct_messages(sender_id, created_at DESC); CREATE INDEX idx_dm_recipient ON direct_messages(recipient_id, read_at, created_at DESC); CREATE INDEX idx_flashcards_user_due ON flashcards(user_id, due_at); CREATE INDEX idx_social_comments_parent ON social_comments(parent_id); CREATE INDEX idx_login_attempts_email_ip ON login_attempts(email, ip, created_at DESC); CREATE INDEX idx_audit_logs_user ON audit_logs(user_id, created_at DESC);
+CREATE INDEX idx_materials_subject ON materials(subject_id); CREATE INDEX idx_events_date ON events(event_date); CREATE INDEX idx_event_targets_user ON event_targets(user_id); CREATE INDEX idx_assignments_due ON assignments(due_date); CREATE INDEX idx_notifications_user ON notifications(user_id, created_at DESC); CREATE INDEX idx_abnt_refs_user ON abnt_references(user_id); CREATE INDEX idx_chat_subject ON chat_messages(subject_id, created_at DESC); CREATE INDEX idx_refresh_tokens_user ON refresh_tokens(user_id); CREATE INDEX idx_social_posts_author ON social_posts(author_id, created_at DESC); CREATE INDEX idx_follows_following ON follows(following_id); CREATE INDEX idx_social_poll_votes_post ON social_poll_votes(post_id); CREATE INDEX idx_dm_sender ON direct_messages(sender_id, created_at DESC); CREATE INDEX idx_dm_recipient ON direct_messages(recipient_id, read_at, created_at DESC); CREATE INDEX idx_flashcards_user_due ON flashcards(user_id, due_at); CREATE INDEX idx_social_comments_parent ON social_comments(parent_id); CREATE INDEX idx_login_attempts_email_ip ON login_attempts(email, ip, created_at DESC); CREATE INDEX idx_audit_logs_user ON audit_logs(user_id, created_at DESC); CREATE INDEX idx_quizzes_subject ON quizzes(subject_id); CREATE INDEX idx_quiz_questions_quiz ON quiz_questions(quiz_id, order_index); CREATE INDEX idx_quiz_options_question ON quiz_options(question_id); CREATE INDEX idx_quiz_attempts_student ON quiz_attempts(student_id, quiz_id); CREATE UNIQUE INDEX idx_quiz_answers_attempt_question ON quiz_answers(attempt_id, question_id); CREATE INDEX idx_user_badges_user ON user_badges(user_id); CREATE INDEX idx_xp_log_user_date ON xp_log(user_id, created_at DESC); CREATE INDEX idx_user_gamification_xp ON user_gamification(total_xp DESC);

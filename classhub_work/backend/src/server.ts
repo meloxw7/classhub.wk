@@ -8,6 +8,7 @@ import { getJwtSecret } from './lib/env';
 import { logger } from './lib/logger';
 import { ensureAdminSchema } from './lib/admin';
 import { ensureAuthSchema } from './lib/authSchema';
+import { ensureQuizSchema } from './lib/quizSchema';
 import { initRedis, closeRedis } from './lib/rateLimit';
 import { wsRateLimit } from './lib/rateLimit';
 import { cleanupExpiredTokens, cleanupOldAuditLogs } from './lib/cleanup';
@@ -291,6 +292,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
 });
 async function start() {
   await ensureAuthSchema();
+  await ensureQuizSchema();
   server.listen(port, async () => {
     logger.info(`ClassHub API em http://localhost:${port}`);
     if (!process.env.AI_API_KEY)
@@ -309,7 +311,7 @@ async function start() {
 }
 
 start().catch((error) => {
-  logger.error({ err: error }, 'Falha ao inicializar o esquema de autenticação');
+  logger.error({ err: error }, 'Falha ao inicializar o esquema do banco');
   process.exit(1);
 });
 

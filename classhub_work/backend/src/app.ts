@@ -28,6 +28,8 @@ import direct from './routes/direct';
 import flashcards from './routes/flashcards';
 import files from './routes/files';
 import twoFactor from './routes/twoFactor';
+import quizzes from './routes/quizzes';
+import gamification from './routes/gamification';
 import cspReport from './routes/cspReport';
 import { initRedis, createRateLimiter } from './lib/rateLimit';
 import { ensureCsrfToken, csrfProtection } from './lib/csrf';
@@ -119,6 +121,8 @@ app.use('/api/social', social);
 app.use('/api/direct', direct);
 app.use('/api/flashcards', flashcards);
 app.use('/api/files', files);
+app.use('/api/quizzes', quizzes);
+app.use('/api/gamification', gamification);
 app.use('/api/users', twoFactor);
 app.use('/api', cspReport);
 app.use((err: any, _req: any, res: any, _next: any) => {

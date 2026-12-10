@@ -16,14 +16,14 @@ type RegisterData = {
 };
 type C = {
   user: User | null;
-  login: (e: string, p: string, rememberMe?: boolean) => Promise<void>;
+  login: (e: string, p: string, rememberMe?: boolean, challenge?: { twoFactorToken?: string; twoFactorBackupCode?: string }) => Promise<boolean>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (patch: Partial<User>) => void;
 };
 const AuthContext = createContext<C>({
   user: null,
-  login: async () => {},
+  login: async () => false,
   register: async () => {},
   logout: async () => {},
   updateUser: () => {},
@@ -36,10 +36,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
   });
-  async function login(email: string, password: string, rememberMe = false) {
-    const r = await api.post('/auth/login', { email, password, rememberMe });
+  async function login(email: string, password: string, rememberMe = false, challenge?: { twoFactorToken?: string; twoFactorBackupCode?: string }) {
+    const r = await api.post('/auth/login', { email, password, rememberMe, ...challenge });
+    if (r.data.requireTwoFactor) return false;
     localStorage.setItem('classhub_user', JSON.stringify(r.data.user));
     setUser(r.data.user);
+    return true;
   }
   async function register(data: RegisterData) {
     const r = await api.post('/auth/register', data);
