@@ -366,12 +366,14 @@ router.post('/attempts/:attemptId/finish', validate(quizFinishSchema), async (re
   const totalPoints = Number(pointsResult.rows[0].total);
   let earnedPoints = 0;
   let autoGradedCount = 0;
+  let correctCount = 0;
   let pendingGradingCount = 0;
 
   for (const ans of answersResult.rows) {
     if (ans.is_correct !== null) {
       earnedPoints += Number(ans.points_earned);
       autoGradedCount++;
+      if (ans.is_correct) correctCount++;
     } else {
       pendingGradingCount++;
     }
@@ -394,7 +396,7 @@ router.post('/attempts/:attemptId/finish', validate(quizFinishSchema), async (re
     await awardXP(userId, 'QUIZ_ATTEMPT', asString(attemptId), { score, quizId: asString(attempt.quiz_id) });
   }
 
-  const response: any = { score, passed, timeSpent, autoGradedCount, pendingGradingCount };
+  const response: any = { score, passed, timeSpent, autoGradedCount, correctCount, pendingGradingCount };
 
   if (attempt.show_correct_after) {
     const detailResult = await pool.query(

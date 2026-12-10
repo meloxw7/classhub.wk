@@ -202,7 +202,9 @@ export default function QuizPlayer() {
       setResult(data);
       setShowResult(true);
       setCanResume(false);
-      if (data.passed) {
+      if (data.pendingGradingCount > 0) {
+        toast.info('Quiz entregue. Aguardando correção do professor.');
+      } else if (data.passed) {
         toast.success(`Parabéns! Você passou com ${data.score.toFixed(1)}%`);
       } else {
         toast.error(`Você não atingiu a nota mínima. Sua nota: ${data.score.toFixed(1)}%`);
@@ -298,21 +300,22 @@ export default function QuizPlayer() {
   }
 
   if (showResult) {
+    const pending = result.pendingGradingCount > 0;
     return (
       <div className="card p-8 max-w-2xl mx-auto">
         <div className="text-center mb-8">
-          <div className={`inline-flex items-center justify-center w-20 h-20 rounded-full mb-4 ${result.passed ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}`}>
-            {result.passed ? <CheckCircle2 size={32} /> : <XCircle size={32} />}
+          <div className={`inline-flex items-center justify-center w-20 h-20 rounded-full mb-4 ${pending ? 'bg-amber-100 text-amber-700' : result.passed ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}`}>
+            {pending ? <HelpCircle size={32} /> : result.passed ? <CheckCircle2 size={32} /> : <XCircle size={32} />}
           </div>
-          <h2 className="section-title">{result.passed ? 'Aprovado!' : 'Reprovado'}</h2>
-          <p className="text-3xl font-bold text-violet-600 mt-2">{result.score.toFixed(1)}%</p>
+          <h2 className="section-title">{pending ? 'Aguardando correção' : result.passed ? 'Aprovado!' : 'Reprovado'}</h2>
+          <p className="text-3xl font-bold text-violet-600 mt-2">{pending ? 'Nota parcial · ' : ''}{result.score.toFixed(1)}%</p>
           <p className="muted mt-2">Nota mínima: {quiz.quiz.passingScore}%</p>
           <p className="muted">{quiz.quiz.showCorrectAfter ? 'Gabarito disponível abaixo' : 'Gabarito não disponível'}</p>
         </div>
 
         <div className="grid gap-4 mb-8">
           <div className="card p-4"><p className="text-sm text-slate-500">Tempo gasto</p><p className="text-2xl font-bold">{formatTime(result.timeSpent)}</p></div>
-          <div className="card p-4"><p className="text-sm text-slate-500">Questões corretas</p><p className="text-2xl font-bold">{result.autoGradedCount}</p></div>
+          <div className="card p-4"><p className="text-sm text-slate-500">Questões corretas</p><p className="text-2xl font-bold">{result.correctCount ?? '—'}</p></div>
           <div className="card p-4"><p className="text-sm text-slate-500">Pendentes de correção</p><p className="text-2xl font-bold">{result.pendingGradingCount}</p></div>
         </div>
 

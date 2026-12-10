@@ -273,7 +273,8 @@ export default function QuizResults() {
             <div className="space-y-4">
               <h3 className="font-bold">Análise por Questão</h3>
               {questions.map((q, idx) => {
-                const total = q.correct_count + q.incorrect_count + q.pending_count;
+                const total = stats.totalAttempts;
+                const blank = Math.max(0, total - q.correct_count - q.incorrect_count - q.pending_count);
                 const correctPercent = total ? (q.correct_count / total) * 100 : 0;
                 return (
                   <div key={q.id} className="card p-5">
@@ -285,11 +286,12 @@ export default function QuizResults() {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className={`badge ${correctPercent >= 70 ? 'bg-emerald-500' : correctPercent >= 40 ? 'bg-yellow-500' : 'bg-red-500'}`}>
-                          {correctPercent.toFixed(0)}% acerto
+                          {total ? correctPercent.toFixed(0) + '% de acerto' : 'Sem tentativas'}
                         </span>
                       </div>
                     </div>
-                    <div className="grid gap-4 sm:grid-cols-4 mb-4">
+                    <p className="muted mb-3 text-xs">Base do cálculo · {total} tentativas finalizadas</p>
+                    <div className="grid gap-4 sm:grid-cols-5 mb-4">
                       <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-center">
                         <p className="text-2xl font-bold text-emerald-600">{q.correct_count}</p>
                         <p className="text-xs text-slate-500">Corretas</p>
@@ -301,6 +303,10 @@ export default function QuizResults() {
                       <div className="p-3 rounded-xl bg-yellow-50 dark:bg-yellow-950/30 text-center">
                         <p className="text-2xl font-bold text-yellow-600">{q.pending_count}</p>
                         <p className="text-xs text-slate-500">Pendentes</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 text-center dark:bg-slate-800">
+                        <p className="text-2xl font-bold">{blank}</p>
+                        <p className="text-xs text-slate-500">Em branco</p>
                       </div>
                       <div className="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/30 text-center">
                         <p className="text-2xl font-bold text-violet-600">{Number(q.avg_points ?? 0).toFixed(1)}</p>
