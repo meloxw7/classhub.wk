@@ -30,7 +30,10 @@ interface Quiz {
 
 export default function QuizList() {
   const toast = useToast();
-  const isProfessor = useAuth().user?.role === 'PROFESSOR';
+  const { user } = useAuth();
+  const isProfessor = user?.role === 'PROFESSOR';
+  let hasDraft = false;
+  try { hasDraft = Boolean(isProfessor && user && localStorage.getItem('classhub_quiz_draft_' + user.id)); } catch {}
   const [loading, setLoading] = useState(true);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
 
@@ -145,7 +148,7 @@ export default function QuizList() {
     );
   }
 
-  if (!quizzes.length) {
+  if (!quizzes.length && !hasDraft) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
@@ -168,6 +171,12 @@ export default function QuizList() {
         {isProfessor && <Link to="/quiz/new/build" className="btn-primary"><Plus size={16} aria-hidden="true" /> Criar quiz</Link>}
       </div>
 
+      {hasDraft && (
+        <section className="mb-8">
+          <h3 className="mb-3 text-lg font-bold">Rascunhos</h3>
+          <Link className="btn-secondary" to="/quiz/new/build">Continuar rascunho deste navegador</Link>
+        </section>
+      )}
       {renderSection(isProfessor ? 'Publicados' : 'Disponíveis agora', availableQuizzes)}
       {renderSection(isProfessor ? 'Agendados' : 'Próximos quizzes', upcomingQuizzes)}
       {renderSection('Encerrados', expiredQuizzes)}

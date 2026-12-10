@@ -53,6 +53,8 @@ export default function QuizBuilder() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const draftKey = user?.id ? 'classhub_quiz_draft_' + user.id : null;
   const [subjects, setSubjects] = useState<Array<{ id: string; name: string }>>([]);
 
   const [form, setForm] = useState<QuizForm>({
@@ -93,9 +95,17 @@ export default function QuizBuilder() {
         navigate('/quizzes', { replace: true });
       });
     } else {
+      if (draftKey) {
+        try {
+          const saved = localStorage.getItem(draftKey);
+          if (saved) setForm(JSON.parse(saved));
+        } catch {
+          toast.error('Não foi possível abrir o rascunho.');
+        }
+      }
       setLoading(false);
     }
-  }, [id, user?.id, isEditing, navigate, toast]);
+  }, [id, user?.id, isEditing, draftKey, navigate, toast]);
 
   function updateForm(field: string, value: any) {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -189,6 +199,16 @@ export default function QuizBuilder() {
     return errors;
   }
 
+  function saveDraft() {
+    if (!draftKey) return;
+    try {
+      localStorage.setItem(draftKey, JSON.stringify(form));
+      toast.success('Rascunho salvo neste navegador.');
+    } catch {
+      toast.error('Não foi possível salvar o rascunho.');
+    }
+  }
+
   async function handleSave() {
     const errors = validateForm();
     if (errors.length > 0) {
@@ -211,6 +231,9 @@ export default function QuizBuilder() {
         toast.success('Quiz atualizado com sucesso!');
       } else {
         const { data } = await api.post('/quizzes', payload);
+        if (draftKey) {
+          try { localStorage.removeItem(draftKey); } catch {}
+        }
         toast.success('Quiz criado com sucesso!');
         navigate(`/quiz/${data.id}/results`);
       }
@@ -231,7 +254,7 @@ export default function QuizBuilder() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <button onClick={() => navigate('/quizzes')} className="btn-secondary mb-4">
             <ArrowLeft size={16} /> Voltar
@@ -239,13 +262,45 @@ export default function QuizBuilder() {
           <h1 className="section-title">{isEditing ? 'Editar Quiz' : 'Novo Quiz'}</h1>
           <p className="muted mt-1">Configure todas as questões e opções do seu quiz.</p>
         </div>
-        <div className="flex gap-3">
-          <button onClick={() => handleSave()} disabled={saving} className="btn-primary">
-            <Save size={16} className="mr-1" /> {saving ? 'Salvando...' : isEditing ? 'Salvar ajustes' : 'Publicar quiz'}
+        <div className="flex flex-wrap gap-3">
+          {!isEditing && (
+            <button type="button" className="btn-secondary" disabled={saving} onClick={saveDraft}>Salvar rascunho</button>
+          )}
+          <button onClick={() => isEditing ? void handleSave() : setPreview(true)} disabled={saving} className="btn-primary">
+            <Save size={16} className="mr-1" /> {saving ? 'Salvando...' : isEditing ? 'Salvar ajustes' : 'Revisar publicação'}
           </button>
         </div>
       </div>
 
+      {preview && (
+        <section className="card mb-6 space-y-4 p-6" aria-labelledby="quiz-preview-title">
+          <h2 id="quiz-preview-title" className="text-lg font-bold">Prévia do aluno</h2>
+          <h3 className="text-xl font-bold">{form.title || 'Quiz sem título'}</h3>
+          <p className="text-sm">Nota mínima de {form.passingScore}% · {form.maxAttempts} tentativa(s)</p>
+          {form.timeLimitMinutes && <p className="text-sm">Tempo limite de {form.timeLimitMinutes} minutos</p>}
+          {validateForm().length > 0 && (
+            <ul className="list-disc space-y-1 rounded-xl bg-red-50 py-3 pl-7 pr-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
+              {validateForm().map((error, index) => <li key={index}>{error}</li>)}
+            </ul>
+          )}
+          {form.questions.map((question, index) => (
+            <div key={index} className="space-y-2 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+              <h4 className="font-semibold">{index + 1}. {question.question_text || 'Questão sem enunciado'}</h4>
+              {question.question_type === 'MULTIPLE_CHOICE' || question.question_type === 'TRUE_FALSE' ? (
+                <ul className="list-disc pl-5">
+                  {question.options.map((option, position) => <li key={position}>{option.text || 'Opção sem texto'}</li>)}
+                </ul>
+              ) : <p className="muted">{question.question_type === 'ESSAY' ? 'Resposta discursiva' : 'Resposta curta'}</p>}
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="btn-secondary" disabled={saving} onClick={() => setPreview(false)}>Voltar à edição</button>
+            <button type="button" className="btn-primary" disabled={saving || validateForm().length > 0} onClick={handleSave}>
+              {saving ? 'Publicando…' : 'Publicar quiz'}
+            </button>
+          </div>
+        </section>
+      )}
       {/* Configurações Gerais */}
       <div className="card p-6 mb-6">
         <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Shield size={20} /> Configurações Gerais</h3>
