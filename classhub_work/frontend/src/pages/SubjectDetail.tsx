@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,6 +21,7 @@ export default function SubjectDetail() {
   const { user } = useAuth();
   const toast = useToast();
   const { id } = useParams();
+  const { hash } = useLocation();
   const confirm = useConfirm();
   const [members, setMembers] = useState<Array<{ id: string; name: string; email: string }>>([]);
   const [memberEmail, setMemberEmail] = useState('');
@@ -78,6 +79,13 @@ export default function SubjectDetail() {
       mounted = false;
     };
   }, [id, toast]);
+
+  useEffect(() => {
+    if (loading || subject?.id !== id || !hash.startsWith('#material-')) return;
+    const target = document.getElementById(hash.slice(1));
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  }, [hash, id, loading, materials, subject?.id]);
 
   const canManage = Boolean(subject && subject.professor_id === user?.id);
   useEffect(() => {
@@ -210,7 +218,7 @@ export default function SubjectDetail() {
 
           <div className="space-y-3 max-h-[26rem] overflow-y-auto pr-1">
             {materials.map((material) => (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4" key={material.id}>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 focus:outline focus:outline-2 focus:outline-violet-500" key={material.id} id={'material-' + material.id} tabIndex={-1}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="chip">{material.type}</span>
 

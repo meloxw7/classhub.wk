@@ -105,7 +105,7 @@ export default function SearchPage() {
                 {results.materials.map((m) => (
                   <li key={m.id}>
                     <Link
-                      to={`/disciplinas/${m.subject_id}`}
+                      to={`/disciplinas/${m.subject_id}#material-${m.id}`}
                       className="block rounded-xl p-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
                     >
                       <p className="font-semibold text-sm">{m.title}</p>

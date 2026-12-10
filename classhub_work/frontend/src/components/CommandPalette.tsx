@@ -131,7 +131,7 @@ export default function CommandPalette() {
           icon,
         }));
       filtered.push(
-        ...map(results.materials, 'm', FileText, (x) => `/disciplinas/${x.subject_id}`, 'Material'),
+        ...map(results.materials, 'm', FileText, (x) => `/disciplinas/${x.subject_id}#material-${x.id}`, 'Material'),
         ...map(results.events, 'e', CalendarDays, () => '/agenda', 'Evento'),
         ...map(results.notices, 'n', Bell, () => '/disciplinas', 'Aviso')
       );
