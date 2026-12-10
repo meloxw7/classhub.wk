@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { ArrowRight, GraduationCap, Loader2, Mail } from 'lucide-react';
+import { ArrowRight, GraduationCap, Loader2, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { Navigate, Link } from 'react-router-dom';
 import PasswordInput from '../components/PasswordInput';
@@ -49,7 +49,7 @@ export default function Login() {
         </div>
       </aside>
 
-      <section className="flex min-h-dvh items-center justify-center px-5 py-10 sm:px-10">
+      <section className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top_right,#ede9fe,transparent_58%)] px-5 py-8 dark:bg-[radial-gradient(ellipse_at_top_right,#251b3e,transparent_58%)] sm:px-10">
         <div className="w-full max-w-md">
           <div className="mb-6 flex items-center gap-3 lg:hidden">
             <span className="grid size-10 place-items-center rounded-xl bg-violet-600 text-white"><GraduationCap size={22} aria-hidden="true" /></span>
@@ -57,8 +57,8 @@ export default function Login() {
           </div>
           <form onSubmit={submit} className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-violet-950/5 dark:border-slate-800 dark:bg-[#151827] dark:shadow-black/20 sm:p-8">
             <div className="mb-7">
-              <h1 className="text-3xl font-bold tracking-tight">Entrar</h1>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Acesse sua conta de aluno ou professor.</p>
+              <h1 className="text-3xl font-bold tracking-tight">{needsCode ? 'Verifique sua identidade' : 'Entrar no ClassHub'}</h1>
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{needsCode ? 'Use seu aplicativo autenticador ou um código de backup.' : 'Acesse sua conta de aluno ou professor.'}</p>
             </div>
 
             {error && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">{error}</p>}
@@ -83,7 +83,7 @@ export default function Login() {
 
               {needsCode && (
                 <div className="rounded-xl border border-violet-200 bg-violet-50 p-3 dark:border-violet-900 dark:bg-violet-950/45">
-                  <label className="label" htmlFor="login-code">Código de autenticação ou de backup</label>
+                  <label className="label flex items-center gap-2" htmlFor="login-code"><ShieldCheck size={17} className="shrink-0 text-violet-600 dark:text-violet-300" aria-hidden="true" />Código de autenticação ou de backup</label>
                   <input id="login-code" className="input min-h-11" required autoComplete="one-time-code" value={code}
                     onChange={(event) => setCode(event.target.value)} />
                 </div>
@@ -98,7 +98,7 @@ export default function Login() {
 
             <button type="submit" disabled={loading} className="btn-primary mt-4 min-h-11 w-full justify-center">
               {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
-              {loading ? 'Entrando...' : 'Entrar'}
+              {loading ? 'Verificando...' : needsCode ? 'Verificar código' : 'Entrar'}
             </button>
             <p className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
               Ainda não tem conta?{' '}
