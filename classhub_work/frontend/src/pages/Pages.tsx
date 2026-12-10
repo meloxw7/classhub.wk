@@ -12,6 +12,7 @@ import {
   X,
   CalendarPlus,
   CalendarDays,
+  BookOpen,
   Link2,
   Video,
   ClipboardCheck,
@@ -147,40 +148,37 @@ export function Subjects() {
   };
 
   return (
-    <Shell title="Disciplinas" desc="Organize matérias, professores e conteúdos.">
+    <Shell title="Disciplinas" desc="Acesse as turmas, os materiais e os conteúdos de cada disciplina.">
       <div className="grid lg:grid-cols-3 gap-4">
         {loading && Array.from({ length: 3 }).map((_, index) => <SkeletonCard key={index} />)}
 
         {!loading &&
           items.map((subject) => (
-            <Link to={`/disciplinas/${subject.id}`} className="card p-5 block" key={subject.id}>
-              <div className="flex items-start justify-between">
-                <span className="chip">{subject.code || 'SEM CÓDIGO'}</span>
-
-                <span
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 ${subjectColor(subject.name)}`}
-                >
+            <Link to={`/disciplinas/${subject.id}`} className="card group block p-5 transition-colors hover:border-violet-400 dark:hover:border-violet-700" key={subject.id}>
+              <div className="flex items-start gap-3">
+                <span aria-hidden="true" className={`grid size-12 shrink-0 place-items-center rounded-xl text-sm font-bold ${subjectColor(subject.name)}`}>
                   {initials(subject.name)}
                 </span>
+                <div className="min-w-0 grow">
+                  <h3 className="break-words text-lg font-bold">{subject.name}</h3>
+                  {subject.professor_name && <p className="muted mt-1 text-sm">Prof. {subject.professor_name}</p>}
+                </div>
+                <ArrowRight size={18} className="mt-1 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-violet-500" aria-hidden="true" />
               </div>
-
-              <h3 className="font-bold text-lg mt-3">{subject.name}</h3>
-
-              <p className="muted mt-1">Prof. {subject.professor_name || 'Não definido'}</p>
-
-              <p className="text-xs text-slate-400 mt-3">Semestre {subject.semester}</p>
-
-              <span className="text-xs text-violet-600 font-semibold mt-3 flex items-center gap-1">
-                Ver detalhes
-                <ArrowRight size={13} />
-              </span>
+              {(subject.semester || subject.code) && (
+                <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
+                  {subject.semester && <span className="muted">Semestre {subject.semester}</span>}
+                  {subject.code && <span className="chip">{subject.code}</span>}
+                </div>
+              )}
+              <span className="sr-only">Ver detalhes</span>
             </Link>
           ))}
 
         {!loading && !items.length && (
           <EmptyState
             title="Nenhuma disciplina ainda"
-            text="Adicione a primeira matéria do semestre."
+            text={user?.role === 'PROFESSOR' ? 'Crie a primeira disciplina abaixo.' : 'As disciplinas em que você se matricular aparecem aqui.'}
           />
         )}
 
@@ -2276,22 +2274,23 @@ export function ProfessorPanel() {
 
   return (
     <Shell title="Painel do professor" desc="Centralize as principais ações de gestão da turma.">
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <a className="card p-5 hover:border-violet-400" href="/materiais">
-          <FileText className="text-violet-600" />
-
-          <b className="block mt-3">Publicar material</b>
-
-          <span className="muted">PDF, vídeo, link e exercício.</span>
-        </a>
-
-        <a className="card p-5 hover:border-violet-400" href="/trabalhos">
-          <ClipboardCheck className="text-violet-600" />
-
-          <b className="block mt-3">Gerenciar trabalhos</b>
-
-          <span className="muted">Criar, corrigir e dar feedback.</span>
-        </a>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {[
+          { to: '/materiais', title: 'Publicar material', desc: 'PDFs, vídeos, links e exercícios', icon: FileText, tone: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300' },
+          { to: '/trabalhos', title: 'Gerenciar trabalhos', desc: 'Entregas, correções e feedback', icon: ClipboardCheck, tone: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300' },
+          { to: '/quiz/new/build', title: 'Criar quiz', desc: 'Monte uma avaliação para a turma', icon: BookOpen, tone: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' },
+        ].map(({ to, title, desc, icon: Icon, tone }) => (
+          <Link key={to} to={to} className="card group flex items-start gap-3 p-5 transition-colors hover:border-violet-400 dark:hover:border-violet-700">
+            <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${tone}`}>
+              <Icon size={20} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 grow">
+              <h3 className="font-bold">{title}</h3>
+              <p className="muted mt-1 text-sm">{desc}</p>
+            </div>
+            <ArrowRight size={16} className="mt-1 shrink-0 text-slate-400 group-hover:text-violet-500" aria-hidden="true" />
+          </Link>
+        ))}
       </div>
 
       <div className="card p-5 mt-5">

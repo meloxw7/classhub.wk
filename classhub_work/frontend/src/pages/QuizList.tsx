@@ -6,6 +6,7 @@ import {
   Clock,
   Target,
   ChevronRight,
+  Plus,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useToast } from '../components/Toast';
@@ -59,15 +60,15 @@ export default function QuizList() {
 
   function statusBadge(q: Quiz) {
     if (q.available_from && new Date(q.available_from) > now) {
-      return { label: 'Agendado', class: 'bg-yellow-500 text-white' };
+      return { label: 'Agendado', class: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300' };
     }
     if (q.available_until && new Date(q.available_until) < now) {
-      return { label: 'Encerrado', class: 'bg-slate-400 text-white' };
+      return { label: 'Encerrado', class: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' };
     }
-    if (q.my_attempts >= q.max_attempts) {
-      return { label: 'Concluído', class: 'bg-emerald-500 text-white' };
+    if (!isProfessor && Number(q.my_attempts) >= Number(q.max_attempts)) {
+      return { label: 'Concluído', class: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' };
     }
-    return { label: 'Disponível', class: 'bg-violet-500 text-white' };
+    return { label: 'Disponível', class: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300' };
   }
 
   function timeRemaining(q: Quiz) {
@@ -80,36 +81,38 @@ export default function QuizList() {
     return `${hours}h`;
   }
 
-function renderSection(title: string, items: Quiz[]) {
-  if (!items.length) return null;
+  function renderSection(title: string, items: Quiz[]) {
+    if (!items.length) return null;
     return (
-      <section className="mb-8" key={title}>
-        <h3 className="text-lg font-bold mb-4">{title}</h3>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {items.map(q => (
-            <Link to={isProfessor ? `/quiz/${q.id}/results` : `/quiz/${q.id}`} key={q.id} className="card p-5 group hover:border-violet-300 dark:hover:border-violet-700 transition">
-              <div className="flex items-start justify-between gap-3 mb-3">
-                <span className={`badge ${statusBadge(q).class}`}>{statusBadge(q).label}</span>
-                {q.time_limit_minutes && (
-                  <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1 shrink-0">
-                    <Clock size={12} /> {q.time_limit_minutes}min
+      <section className="mb-8">
+        <h3 className="mb-4 text-lg font-bold">{title}</h3>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((quiz) => {
+            const status = statusBadge(quiz);
+            const remaining = Math.max(0, Number(quiz.max_attempts) - Number(quiz.my_attempts));
+            return (
+              <Link to={isProfessor ? `/quiz/${quiz.id}/results` : `/quiz/${quiz.id}`} key={quiz.id} className="card group flex flex-col gap-3 p-5 transition-colors hover:border-violet-400 dark:hover:border-violet-700">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status.class}`}>{status.label}</span>
+                  {quiz.time_limit_minutes && <span className="muted flex items-center gap-1 text-xs"><Clock size={13} aria-hidden="true" /> {quiz.time_limit_minutes} min</span>}
+                </div>
+                <div>
+                  <p className="muted text-xs">{quiz.subject_name}</p>
+                  <h4 className="mt-1 break-words font-bold">{quiz.title}</h4>
+                </div>
+                <div className="muted flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                  <span className="flex items-center gap-1"><BookOpen size={14} aria-hidden="true" /> {quiz.question_count} {Number(quiz.question_count) === 1 ? 'questão' : 'questões'}</span>
+                  <span className="flex items-center gap-1"><Target size={14} aria-hidden="true" /> Nota mínima {Number(quiz.passing_score)}%</span>
+                </div>
+                <div className="mt-auto flex min-h-9 items-end justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <span className="muted text-xs">{isProfessor ? 'Ver resultados' : remaining === 1 ? '1 tentativa restante' : `${remaining} tentativas restantes`}</span>
+                  <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
+                    {timeRemaining(quiz)} <ChevronRight size={16} aria-hidden="true" />
                   </span>
-                )}
-              </div>
-              <h4 className="font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-violet-600 dark:group-hover:text-violet-400 transition">{q.title}</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">{q.subject_name}</p>
-              <p className="text-xs text-slate-400 mt-2">{q.question_count} questões</p>
-              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {q.my_attempts}/{q.max_attempts} tentativas
-                </span>
-                {timeRemaining(q) && (
-                  <span className="text-xs font-semibold text-violet-600 dark:text-violet-400">{timeRemaining(q)}</span>
-                )}
-              </div>
-              <ChevronRight size={16} className="absolute bottom-4 right-4 text-slate-300 group-hover:text-violet-500 transition-opacity opacity-0 group-hover:opacity-100" />
-            </Link>
-          ))}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </section>
     );
@@ -133,7 +136,7 @@ function renderSection(title: string, items: Quiz[]) {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="section-title">Quizzes</h2>
-          {isProfessor && <Link to="/quiz/new/build" className="btn-primary">Criar quiz</Link>}
+          {isProfessor && <Link to="/quiz/new/build" className="btn-primary"><Plus size={16} aria-hidden="true" /> Criar quiz</Link>}
         </div>
         <EmptyState
           icon={BookOpen}
@@ -148,10 +151,7 @@ function renderSection(title: string, items: Quiz[]) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="section-title">Quizzes</h2>
-        {isProfessor ? <Link to="/quiz/new/build" className="btn-primary">Criar quiz</Link> : <div className="flex items-center gap-2 text-sm text-slate-500">
-          <Target size={14} className="text-violet-600" />
-          <span>Nota mínima: {quizzes[0]?.passing_score ?? 60}%</span>
-        </div>}
+        {isProfessor && <Link to="/quiz/new/build" className="btn-primary"><Plus size={16} aria-hidden="true" /> Criar quiz</Link>}
       </div>
 
       {renderSection('Disponíveis agora', availableQuizzes)}
