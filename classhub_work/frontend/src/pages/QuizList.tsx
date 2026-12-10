@@ -24,6 +24,8 @@ interface Quiz {
   available_until: string | null;
   question_count: number;
   my_attempts: number;
+  last_score: number | string | null;
+  last_pending: boolean;
 }
 
 export default function QuizList() {
@@ -68,7 +70,7 @@ export default function QuizList() {
     if (!isProfessor && Number(q.my_attempts) >= Number(q.max_attempts)) {
       return { label: 'Concluído', class: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' };
     }
-    return { label: 'Disponível', class: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300' };
+    return { label: isProfessor ? 'Publicado' : 'Disponível', class: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300' };
   }
 
   function timeRemaining(q: Quiz) {
@@ -104,6 +106,18 @@ export default function QuizList() {
                   <span className="flex items-center gap-1"><BookOpen size={14} aria-hidden="true" /> {quiz.question_count} {Number(quiz.question_count) === 1 ? 'questão' : 'questões'}</span>
                   <span className="flex items-center gap-1"><Target size={14} aria-hidden="true" /> Nota mínima {Number(quiz.passing_score)}%</span>
                 </div>
+                {quiz.available_until && (
+                  <p className="muted text-xs">
+                    Prazo · <time dateTime={quiz.available_until}>
+                      {new Date(quiz.available_until).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
+                    </time>
+                  </p>
+                )}
+                {!isProfessor && (quiz.last_pending || quiz.last_score !== null) && (
+                  <p className="text-xs font-semibold">
+                    Último resultado · {quiz.last_pending ? 'Aguardando correção' : Number(quiz.last_score).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'}
+                  </p>
+                )}
                 <div className="mt-auto flex min-h-9 items-end justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
                   <span className="muted text-xs">{isProfessor ? 'Ver resultados' : remaining === 1 ? '1 tentativa restante' : `${remaining} tentativas restantes`}</span>
                   <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
@@ -154,8 +168,8 @@ export default function QuizList() {
         {isProfessor && <Link to="/quiz/new/build" className="btn-primary"><Plus size={16} aria-hidden="true" /> Criar quiz</Link>}
       </div>
 
-      {renderSection('Disponíveis agora', availableQuizzes)}
-      {renderSection('Próximos quizzes', upcomingQuizzes)}
+      {renderSection(isProfessor ? 'Publicados' : 'Disponíveis agora', availableQuizzes)}
+      {renderSection(isProfessor ? 'Agendados' : 'Próximos quizzes', upcomingQuizzes)}
       {renderSection('Encerrados', expiredQuizzes)}
     </div>
   );

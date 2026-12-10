@@ -22,9 +22,16 @@ router.get('/', async (req: AuthRequest, res) => {
   let query = `
     SELECT q.*, s.name as subject_name,
            (SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = q.id) as question_count,
-           (SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1) as my_attempts
+           (SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = q.id AND student_id = $1) as my_attempts,
+           latest.score AS last_score,
+           EXISTS(SELECT 1 FROM quiz_answers a WHERE a.attempt_id=latest.id AND a.is_correct IS NULL) AS last_pending
     FROM quizzes q
     JOIN subjects s ON s.id = q.subject_id
+    LEFT JOIN LATERAL (
+      SELECT id, score FROM quiz_attempts
+      WHERE quiz_id=q.id AND student_id=$1 AND finished_at IS NOT NULL
+      ORDER BY finished_at DESC, id DESC LIMIT 1
+    ) latest ON TRUE
     WHERE 1=1
   `;
   const params: any[] = [userId];
