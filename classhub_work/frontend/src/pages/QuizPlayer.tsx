@@ -56,6 +56,7 @@ export default function QuizPlayer() {
   const [quiz, setQuiz] = useState<QuizData | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [saveStates, setSaveStates] = useState<Record<string, { answer: Answer; status: 'saving' | 'saved' | 'failed' }>>({});
   const [flagged, setFlagged] = useState<Set<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
@@ -116,6 +117,7 @@ export default function QuizPlayer() {
       savedAnswers.current = restored;
       savingAnswers.current = {};
       setAnswers(restored);
+      setSaveStates({});
       setQuiz(prev => prev ? { ...prev, attempt: data.attempt, questions: data.questions, quiz: { ...prev.quiz, ...data.quiz } } : null);
       setTimeLeft(data.attempt.deadlineAt
         ? Math.max(0, Math.ceil((Date.parse(data.attempt.deadlineAt) - Date.now()) / 1000))
@@ -128,11 +130,25 @@ export default function QuizPlayer() {
   }
 
   const saveAnswer = useCallback((attemptId: string, answer: Answer) => {
-    const previous = savingAnswers.current[answer.questionId] ?? Promise.resolve();
+    const questionId = answer.questionId;
+    const previous = savingAnswers.current[questionId] ?? Promise.resolve();
+    setSaveStates((current) => ({ ...current, [questionId]: { answer, status: 'saving' } }));
+    function mark(status: 'saved' | 'failed') {
+      setSaveStates((current) => current[questionId]?.answer === answer
+        ? { ...current, [questionId]: { answer, status } }
+        : current);
+    }
     const task = previous.catch(() => {}).then(async () => {
-      if (savedAnswers.current[answer.questionId] === answer) return;
-      await api.post(`/quizzes/attempts/${attemptId}/answer`, answer);
-      savedAnswers.current[answer.questionId] = answer;
+      if (savedAnswers.current[questionId] !== answer) {
+        try {
+          await api.post('/quizzes/attempts/' + attemptId + '/answer', answer);
+          savedAnswers.current[questionId] = answer;
+        } catch (error) {
+          mark('failed');
+          throw error;
+        }
+      }
+      mark('saved');
     });
     savingAnswers.current[answer.questionId] = task;
     return task;
@@ -244,6 +260,11 @@ export default function QuizPlayer() {
 
   if (!quiz) return null;
   const canRetry = attemptCount < (quiz.quiz.maxAttempts ?? 1);
+  const currentAnswer = currentQuestion ? answers[currentQuestion.id] : undefined;
+  const currentSave = currentAnswer && saveStates[currentAnswer.questionId];
+  const answerStatus = currentSave && currentSave.answer === currentAnswer
+    ? currentSave.status
+    : currentAnswer && savedAnswers.current[currentAnswer.questionId] === currentAnswer ? 'saved' : null;
 
   if (!showResult && !quiz.attempt) {
     return (
@@ -435,6 +456,22 @@ export default function QuizPlayer() {
               />
             )}
 
+            {currentAnswer && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+                <p role="status" className="muted">
+                  {answerStatus === 'saved' ? 'Resposta salva'
+                    : answerStatus === 'saving' ? 'Salvando resposta…'
+                    : answerStatus === 'failed' ? 'Falha ao salvar a resposta'
+                    : currentAnswer.textAnswer?.trim() ? 'A resposta será salva ao sair do campo' : ''}
+                </p>
+                {answerStatus === 'failed' && quiz.attempt && (
+                  <button type="button" className="btn-secondary"
+                    onClick={() => quiz.attempt && void saveAnswer(quiz.attempt.id, currentAnswer).catch(() => {})}>
+                    Tentar salvar novamente
+                  </button>
+                )}
+              </div>
+            )}
             {currentQuestion.explanation && !showResult && (
               <div className="mt-4 p-3 rounded-lg bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800">
                 <p className="text-sm text-violet-700 dark:text-violet-300"><strong>Dica:</strong> {currentQuestion.explanation}</p>
