@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Bell,
   Check,
@@ -1332,7 +1332,16 @@ export function Assignments() {
   const [uploads, setUploads] = useState<Record<string, number>>({});
   const [subjects, setSubjects] = useState<any[]>([]);
   const [selected, setSelected] = useState<any>(null);
-  const [statusFilter, setStatusFilter] = useState('');
+  const { hash } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const statusFilter = params.get('situacao') ?? '';
+
+  useEffect(() => {
+    if (loading || !hash.startsWith('#trabalho-')) return;
+    const target = document.getElementById(hash.slice(1));
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  }, [hash, items, loading, statusFilter]);
   const [subs, setSubs] = useState<any[]>([]);
   const [grading, setGrading] = useState<any>(null);
   const [gradeForm, setGradeForm] = useState({
@@ -1531,7 +1540,7 @@ export function Assignments() {
       {user?.role === 'ALUNO' && (
         <label className="mb-4 block max-w-xs text-sm">
           Situação da entrega
-          <select className="input" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <select className="input" value={statusFilter} onChange={(event) => setParams(event.target.value ? { situacao: event.target.value } : {})}>
             <option value="">Todos os trabalhos</option>
             <option value="Pendente">Pendentes</option>
             <option value="Atrasado">Atrasados</option>
@@ -1553,7 +1562,7 @@ export function Assignments() {
               : late ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
                 : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300';
             return (
-            <div className="card p-5" key={assignment.id}>
+            <div className="card p-5 focus:outline focus:outline-2 focus:outline-violet-500" key={assignment.id} id={'trabalho-' + assignment.id} tabIndex={-1}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="text-xs font-medium text-violet-700 dark:text-violet-300">{assignment.subject_name}</span>
                 {user?.role === 'ALUNO' && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone}`}>{status}</span>}

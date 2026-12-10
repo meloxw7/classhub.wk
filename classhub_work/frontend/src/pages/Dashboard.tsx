@@ -243,7 +243,7 @@ export default function Dashboard() {
               </h2>
               {!loading && <p className="mt-3 text-sm text-violet-100">
                 {pending.length === 1 ? '1 tarefa com entrega pela frente' : `${pending.length} tarefas com entrega pela frente`}
-                {overdue.length > 0 && <Link to="/trabalhos" className="ml-2 font-semibold underline underline-offset-4">
+                {overdue.length > 0 && <Link to="/trabalhos?situacao=Atrasado" className="ml-2 font-semibold underline underline-offset-4">
                   · {overdue.length} {overdue.length === 1 ? 'atrasada' : 'atrasadas'}
                 </Link>}
               </p>}
@@ -260,7 +260,7 @@ export default function Dashboard() {
                     <p className="break-words text-base font-semibold">{nextUp.title}</p>
                     <p className="mt-1 text-xs text-violet-200">{nextSubject?.name && `${nextSubject.name} · `}{dueDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
                   </div>
-                  <Link className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" to="/trabalhos" aria-label="Ver trabalhos">
+                  <Link className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/15 hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" to={'/trabalhos#trabalho-' + nextUp.id} aria-label="Abrir próxima entrega">
                     <ArrowRight size={18} />
                   </Link>
                 </div>
