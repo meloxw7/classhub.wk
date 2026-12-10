@@ -11,6 +11,9 @@ import {
   Upload,
   X,
   CalendarPlus,
+  CalendarDays,
+  Link2,
+  Video,
   ClipboardCheck,
   Loader2,
   Trash2,
@@ -54,9 +57,7 @@ const Shell = ({
   <div>
     <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-7">
       <div>
-        <p className="text-violet-600 font-semibold">ClassHub</p>
-
-        <h2 className="section-title mt-1">{title}</h2>
+        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h2>
 
         <p className="muted mt-2">{desc}</p>
       </div>
@@ -278,7 +279,7 @@ export function Materials() {
       const response = await api.get('/materials', {
         params: {
           subjectId,
-          tag,
+          tag: tag.trim().replace(/^#/, ''),
         },
       });
 
@@ -401,62 +402,52 @@ export function Materials() {
   }
 
   return (
-    <Shell title="Materiais" desc="Vídeos, PDFs, links e exercícios com tags, versões e progresso.">
-      <div className="card p-4 mb-5 grid md:grid-cols-3 gap-3">
-        <select className="input" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-          <option value="">Todas as disciplinas</option>
-
-          {subjects.map((subject) => (
-            <option key={subject.id} value={subject.id}>
-              {subject.name}
-            </option>
-          ))}
-        </select>
-
-        <input
-          className="input"
-          placeholder="#prova ou #slides"
-          value={tag}
-          onChange={(e) => setTag(e.target.value)}
-        />
-
+    <Shell title="Materiais" desc="Encontre e retome os materiais das suas disciplinas.">
+      <div className="card mb-5 grid items-end gap-3 p-4 sm:grid-cols-[1fr_1fr_auto]">
+        <label className="min-w-0">
+          <span className="label">Disciplina</span>
+          <select className="input" value={subjectId} onChange={(event) => setSubjectId(event.target.value)}>
+            <option value="">Todas as disciplinas</option>
+            {subjects.map((subject) => (
+              <option key={subject.id} value={subject.id}>{subject.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="min-w-0">
+          <span className="label">Tag</span>
+          <input className="input" placeholder="Ex.: prova ou slides" value={tag} onChange={(event) => setTag(event.target.value)} />
+        </label>
         <button
-          className="btn-secondary"
-          onClick={() => {
-            setTag('');
-            load();
-          }}
+          type="button"
+          className="btn-secondary justify-center disabled:opacity-50"
+          disabled={!subjectId && !tag}
+          onClick={() => { setSubjectId(''); setTag(''); }}
         >
-          Limpar filtros
+          <X size={15} aria-hidden="true" /> Limpar filtros
         </button>
       </div>
 
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid items-start md:grid-cols-2 lg:grid-cols-3 gap-4">
         {loading && Array.from({ length: 3 }).map((_, index) => <SkeletonCard key={index} />)}
 
         {!loading &&
           items.map((material) => (
-            <div className="card p-5" key={material.id}>
-              <div className="flex justify-between gap-2">
-                <span className="chip">{material.subject_name}</span>
-
-                <span className="text-xs text-slate-400">v{material.version}</span>
+            <article className="card flex flex-col gap-3 p-5" key={material.id}>
+              <div className="flex items-start gap-3">
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300" aria-hidden="true">
+                  {material.type === 'VIDEO' ? <Video size={20} /> : material.type === 'LINK' ? <Link2 size={20} /> : <FileText size={20} />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="muted text-xs">{material.subject_name}</p>
+                  <h3 className="mt-1 break-words text-base font-bold">{material.title}</h3>
+                </div>
+                {material.version > 1 && <span className="chip shrink-0">v{material.version}</span>}
               </div>
 
-              <span className="chip mt-3 inline-flex bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
-                {material.type}
-              </span>
-
-              <h3 className="font-bold mt-2">{material.title}</h3>
-
-              <p className="muted mt-1 line-clamp-3">{material.description}</p>
-
-              <p className="text-xs text-slate-500 mt-3">
-                Prof. {material.author_name || 'Não informado'}
-              </p>
-
-              <p className="text-xs text-slate-400 mt-1">
-                Publicado em {new Date(material.created_at).toLocaleString('pt-BR')}
+              {material.description && <p className="muted line-clamp-3 text-sm">{material.description}</p>}
+              <p className="muted text-xs">
+                {material.author_name && `Prof. ${material.author_name} · `}
+                {new Date(material.created_at).toLocaleDateString('pt-BR')}
               </p>
 
               <div className="flex flex-wrap gap-1 mt-3">
@@ -469,7 +460,7 @@ export function Materials() {
 
               {material.url && (
                 <a
-                  className="text-violet-600 text-sm font-semibold inline-block mt-4"
+                  className="text-violet-700 dark:text-violet-300 text-sm font-semibold inline-block"
                   href={material.url}
                   target="_blank"
                   rel="noreferrer"
@@ -480,7 +471,7 @@ export function Materials() {
 
               {material.file_path && (
                 <a
-                  className="text-violet-600 text-sm font-semibold inline-block mt-4"
+                  className="text-violet-700 dark:text-violet-300 text-sm font-semibold inline-block"
                   href={fileUrl(material.file_path)}
                   target="_blank"
                   rel="noreferrer"
@@ -523,7 +514,7 @@ export function Materials() {
                   )}
                 </button>
               )}
-            </div>
+            </article>
           ))}
 
         {!loading && !items.length && (
@@ -1473,29 +1464,37 @@ export function Assignments() {
         {loading && Array.from({ length: 2 }).map((_, index) => <SkeletonCard key={index} />)}
 
         {!loading &&
-          items.map((assignment) => (
+          items.map((assignment) => {
+            const due = new Date(assignment.due_date);
+            const late = !assignment.submission_id && due.getTime() < Date.now();
+            const status = assignment.score != null ? 'Corrigido' : assignment.submission_id ? 'Enviado' : late ? 'Atrasado' : 'Pendente';
+            const statusTone = assignment.submission_id
+              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+              : late ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+                : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300';
+            return (
             <div className="card p-5" key={assignment.id}>
-              <span className="chip">{assignment.subject_name}</span>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <span className="text-xs font-medium text-violet-700 dark:text-violet-300">{assignment.subject_name}</span>
+                {user?.role === 'ALUNO' && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusTone}`}>{status}</span>}
+              </div>
 
-              <h3 className="font-bold text-lg mt-3">{assignment.title}</h3>
+              <h3 className="mt-2 break-words text-lg font-bold tracking-tight">{assignment.title}</h3>
 
-              <p className="muted mt-2">{assignment.description}</p>
+              {assignment.description && <p className="muted mt-2">{assignment.description}</p>}
 
-              <p className="text-sm mt-4">
-                <b>Entrega:</b> {new Date(assignment.due_date).toLocaleString('pt-BR')}
-              </p>
+              <div className="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70">
+                <CalendarDays size={18} className="shrink-0 text-violet-600 dark:text-violet-300" aria-hidden="true" />
+                <div className="text-sm">
+                  <p className="muted text-xs">Prazo de entrega</p>
+                  <time dateTime={due.toISOString()} className="font-semibold">
+                    {due.toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' })}
+                  </time>
+                </div>
+              </div>
 
               {user?.role === 'ALUNO' && (
                 <>
-                  <p className="text-sm mt-2">
-                    <b>Status:</b>{' '}
-                    {assignment.submission_id ? (
-                      <span className="text-green-600">Enviado</span>
-                    ) : (
-                      <span className="text-amber-600">Pendente</span>
-                    )}
-                  </p>
-
                   {assignment.submission_id && (
                     <>
                       <p className="muted mt-1">Versão {assignment.submission_version} · {assignment.file_name}</p>
@@ -1553,7 +1552,8 @@ export function Assignments() {
                 </>
               )}
             </div>
-          ))}
+            );
+          })}
 
         {!loading && !items.length && (
           <EmptyState
