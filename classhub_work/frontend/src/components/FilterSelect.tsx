@@ -28,7 +28,7 @@ export default function FilterSelect({ label, value, options, onChange, classNam
   }
 
   return (
-    <div className={'relative min-w-0 ' + className}
+    <div className={'relative min-w-0 ' + (open ? 'z-50 ' : '') + className}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
