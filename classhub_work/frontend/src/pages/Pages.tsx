@@ -1451,6 +1451,11 @@ export function Assignments() {
     target?.focus({ preventScroll: true });
   }, [hash, items, loading, statusFilter]);
   const [subs, setSubs] = useState<any[]>([]);
+  const [queueLoading, setQueueLoading] = useState(false);
+  const [queueError, setQueueError] = useState(false);
+  const [savingGrade, setSavingGrade] = useState(false);
+  const [mobileReview, setMobileReview] = useState(false);
+  const queueRequest = useRef(0);
   const [grading, setGrading] = useState<any>(null);
   const [gradeForm, setGradeForm] = useState({
     score: '',
@@ -1556,58 +1561,64 @@ export function Assignments() {
     }
   }
 
-  async function openSubs(assignment: any) {
-    try {
-      setSelected(assignment);
-
-      const response = await api.get(`/assignments/${assignment.id}/submissions`);
-
-      setSubs(response.data);
-    } catch (error) {
-      console.error('Erro ao carregar entregas:', error);
-      toast.error('Não foi possível carregar as entregas.');
-    }
-  }
-
-  async function grade(submission: any) {
-    setGradeForm({
-      score: submission.score ?? '',
-      feedback: submission.feedback || '',
-    });
-
+  function grade(submission: any) {
+    setGradeForm({ score: submission.score == null ? '' : String(submission.score), feedback: submission.feedback || '' });
     setGrading(submission);
   }
 
-  async function submitGrade() {
-    if (!grading) return;
-
-    if (!selected) {
-      setGrading(null);
-      return;
-    }
-
-    if (gradeForm.score === '' || isNaN(Number(gradeForm.score))) {
-      toast.error('Informe uma nota válida.');
-      return;
-    }
-
+  async function openSubs(assignment: any) {
+    const request = ++queueRequest.current;
+    setSelected(assignment);
+    setSubs([]);
+    setGrading(null);
+    setMobileReview(false);
+    setQueueLoading(true);
+    setQueueError(false);
     try {
-      await api.patch(`/assignments/submissions/${grading.id}`, {
-        score: Number(gradeForm.score),
-        version: grading.version,
-        feedback: gradeForm.feedback,
-      });
-
-      setGrading(null);
-
-      await openSubs(selected);
-      toast.success('Correção salva.');
-    } catch (error) {
-      console.error('Erro ao corrigir entrega:', error);
-      toast.error('Não foi possível salvar a correção.');
+      const { data } = await api.get('/assignments/' + assignment.id + '/submissions');
+      if (request !== queueRequest.current) return;
+      const queue = [...data].sort((left, right) => Number(left.score != null) - Number(right.score != null));
+      setSubs(queue);
+      if (queue[0]) grade(queue[0]);
+    } catch {
+      if (request === queueRequest.current) setQueueError(true);
+    } finally {
+      if (request === queueRequest.current) setQueueLoading(false);
     }
   }
 
+  function closeQueue() {
+    queueRequest.current++;
+    setSelected(null);
+    setGrading(null);
+  }
+
+  async function submitGrade(event: React.FormEvent) {
+    event.preventDefault();
+    if (!grading || !selected || savingGrade) return;
+    const score = Number(gradeForm.score);
+    if (!gradeForm.score.trim() || !Number.isFinite(score) || score < 0 || score > Number(selected.max_score)) {
+      toast.error('Informe uma nota entre zero e ' + selected.max_score + '.');
+      return;
+    }
+    setSavingGrade(true);
+    try {
+      const { data } = await api.patch('/assignments/submissions/' + grading.id, {
+        score, version: grading.version, feedback: gradeForm.feedback,
+      });
+      const saved = { ...grading, ...data };
+      setSubs((current) => current.map((submission) => submission.id === saved.id ? saved : submission));
+      const next = subs.find((submission) => submission.id !== saved.id && submission.score == null);
+      grade(next ?? saved);
+      if (!next) setMobileReview(false);
+      toast.success(next ? 'Correção salva. Próxima entrega aberta.' : 'Correção salva.');
+      void load();
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Não foi possível salvar a correção.');
+    } finally {
+      setSavingGrade(false);
+    }
+  }
   async function remove(id: string, title: string) {
     const ok = await confirm({
       title: `Excluir "${title}"?`,
@@ -1642,6 +1653,75 @@ export function Assignments() {
   const visibleAssignments = assignments.filter(({ status }) =>
     user?.role !== 'ALUNO' || !statusFilter || status === statusFilter
   );
+
+  if (selected) {
+    const pending = subs.filter((submission) => submission.score == null).length;
+    const next = subs.some((submission) => submission.id !== grading?.id && submission.score == null);
+    return (
+      <Shell title="Fila de correção" desc={selected.subject_name + ' · ' + selected.title}
+        action={<button type="button" className="btn-secondary" disabled={savingGrade} onClick={closeQueue}>Voltar aos trabalhos</button>}>
+        {queueLoading && <SkeletonCard />}
+        {queueError && (
+          <EmptyState icon={ClipboardCheck} title="Não foi possível carregar as entregas">
+            <button type="button" className="btn-secondary" onClick={() => openSubs(selected)}>Tentar novamente</button>
+          </EmptyState>
+        )}
+        {!queueLoading && !queueError && !subs.length && (
+          <EmptyState icon={ClipboardCheck} title="Nenhuma entrega recebida" />
+        )}
+        {subs.length > 0 && (
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
+            <aside className={(mobileReview ? 'hidden lg:block ' : '') + 'card min-w-0 p-4'}>
+              <h3 className="font-bold">Entregas</h3>
+              <p className="muted mb-3 text-sm">{pending} aguardando correção · {subs.length - pending} corrigidas</p>
+              <ul className="space-y-2">
+                {subs.map((submission) => (
+                  <li key={submission.id}>
+                    <button type="button" aria-pressed={grading?.id === submission.id} disabled={savingGrade}
+                      onClick={() => { grade(submission); setMobileReview(true); }}
+                      className="w-full rounded-xl border border-slate-200 p-3 text-left hover:border-violet-400 aria-pressed:border-violet-500 aria-pressed:bg-violet-50 dark:border-slate-700 dark:aria-pressed:bg-violet-950/50">
+                      <span className="block break-words font-semibold">{submission.student_name}</span>
+                      <span className="muted text-xs">{submission.score == null ? 'Aguardando correção' : 'Corrigida · ' + submission.score + '/' + selected.max_score}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+            {grading && (
+              <form onSubmit={submitGrade} className={(mobileReview ? '' : 'hidden lg:block ') + 'card min-w-0 space-y-4 p-4 sm:p-6'}>
+                <button type="button" className="btn-secondary lg:hidden" disabled={savingGrade} onClick={() => setMobileReview(false)}>Voltar às entregas</button>
+                <div>
+                  <h3 className="break-words text-xl font-bold">{grading.student_name}</h3>
+                  <p className="muted mt-1 text-sm">Versão {grading.version ?? 1} · {new Date(grading.submitted_at).toLocaleString('pt-BR')}</p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800">
+                  <p className="break-words text-sm font-semibold">{grading.file_name || 'Sem arquivo anexado'}</p>
+                  {grading.file_path && (
+                    <a className="btn-secondary mt-2" href={fileUrl(grading.file_path)} target="_blank" rel="noreferrer">Abrir arquivo</a>
+                  )}
+                  <SubmissionHistory key={grading.id} submissionId={grading.id} version={grading.version} />
+                </div>
+                <label className="block max-w-48 text-sm font-semibold">Nota (até {selected.max_score})
+                  <input className="input mt-1" type="number" min="0" max={selected.max_score} step="any" required
+                    disabled={savingGrade} value={gradeForm.score}
+                    onChange={(event) => setGradeForm({ ...gradeForm, score: event.target.value })} />
+                </label>
+                <label className="block text-sm font-semibold">Feedback
+                  <textarea className="input mt-1" rows={5} disabled={savingGrade} value={gradeForm.feedback}
+                    onChange={(event) => setGradeForm({ ...gradeForm, feedback: event.target.value })} />
+                </label>
+                <div className="sticky bottom-0 border-t border-slate-200 bg-white py-3 dark:border-slate-700 dark:bg-slate-900">
+                  <button type="submit" disabled={savingGrade} className="btn-primary w-full sm:w-auto">
+                    {savingGrade ? 'Salvando…' : next ? 'Salvar e ir para a próxima' : 'Salvar correção'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </Shell>
+    );
+  }
 
   return (
     <Shell title="Trabalhos" desc="Entregas, correções, notas e feedback.">
@@ -1856,87 +1936,6 @@ export function Assignments() {
         </div>
       )}
 
-      {selected && (
-        <div className="card p-5 mt-5">
-          <div className="flex justify-between">
-            <h3 className="font-bold">Entregas — {selected.title}</h3>
-
-            <button onClick={() => setSelected(null)} className="btn-secondary">
-              Fechar
-            </button>
-          </div>
-
-          <div className="mt-4 space-y-2">
-            {subs.map((submission) => (
-              <div
-                key={submission.id}
-                className="rounded-xl border p-4 flex flex-col md:flex-row gap-3 md:items-center justify-between"
-              >
-                <div>
-                  <b>{submission.student_name}</b>
-
-                  <p className="muted">
-                    Versão {submission.version ?? 1} · {submission.file_name} •{' '}
-                    {new Date(submission.submitted_at).toLocaleString('pt-BR')}
-                  </p>
-                  <SubmissionHistory submissionId={submission.id} version={submission.version} />
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {submission.file_path && <a className="btn-secondary" href={fileUrl(submission.file_path)} download>Baixar versão atual</a>}
-                  <button className="btn-primary" onClick={() => grade(submission)}>Corrigir</button>
-                </div>
-              </div>
-            ))}
-
-            {!subs.length && <p className="muted">Nenhuma entrega.</p>}
-          </div>
-        </div>
-      )}
-
-      {grading && (
-        <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/50 p-4">
-          <div className="toast-in card p-6 w-full max-w-sm">
-            <h3 className="font-bold">Corrigir entrega — {grading.student_name}</h3>
-
-            <label className="label mt-4">Nota</label>
-            <input
-              className="input"
-              type="number"
-              step="0.1"
-              value={gradeForm.score}
-              onChange={(e) =>
-                setGradeForm({
-                  ...gradeForm,
-                  score: e.target.value,
-                })
-              }
-            />
-
-            <label className="label mt-3">Feedback</label>
-            <textarea
-              className="input"
-              value={gradeForm.feedback}
-              onChange={(e) =>
-                setGradeForm({
-                  ...gradeForm,
-                  feedback: e.target.value,
-                })
-              }
-            />
-
-            <div className="flex gap-2 justify-end mt-5">
-              <button className="btn-secondary" onClick={() => setGrading(null)}>
-                Cancelar
-              </button>
-
-              <button className="btn-primary" onClick={submitGrade}>
-                Salvar correção
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </Shell>
   );
 }
