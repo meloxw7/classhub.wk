@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 
 type Option = { value: string; label: string };
@@ -11,6 +11,7 @@ export default function FilterSelect({ label, value, options, onChange, classNam
   className?: string;
 }) {
   const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const selected = options.findIndex((option) => option.value === value);
@@ -27,17 +28,24 @@ export default function FilterSelect({ label, value, options, onChange, classNam
   }
 
   return (
-    <div className={'relative min-w-0 ' + className}>
+    <div className={'relative min-w-0 ' + className}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.stopPropagation();
+          trigger.current?.focus();
+          setOpen(false);
+        }
+      }}>
       <span id={id + '-label'} className="label">{label}</span>
-      <button type="button" role="combobox" aria-labelledby={id + '-label ' + id + '-value'} aria-expanded={open}
+      <button ref={trigger} type="button" role="combobox" aria-labelledby={id + '-label ' + id + '-value'} aria-expanded={open}
         aria-controls={open ? id + '-list' : undefined} aria-activedescendant={open ? activeId : undefined}
-        disabled={!options.length} onBlur={() => setOpen(false)}
+        disabled={!options.length}
         onClick={() => { setActive(Math.max(0, selected)); setOpen(!open); }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape' && open) {
-            event.stopPropagation();
-            setOpen(false);
-          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
             if (!open) { setActive(selected < 0 && event.key === 'ArrowUp' ? options.length - 1 : Math.max(0, selected)); setOpen(true); }
             else setActive((index) => Math.max(0, Math.min(options.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
@@ -58,7 +66,10 @@ export default function FilterSelect({ label, value, options, onChange, classNam
           className="absolute inset-x-0 top-full z-40 mt-2 max-h-60 overflow-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-950/15 dark:border-slate-700 dark:bg-slate-900">
           {options.map((option, index) => (
             <li key={option.value} id={id + '-option-' + index} role="option" aria-selected={index === selected}
-              onMouseDown={(event) => event.preventDefault()} onClick={() => choose(index)}
+              tabIndex={-1} onClick={() => {
+                trigger.current?.focus();
+                choose(index);
+              }}
               className={'flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm hover:bg-violet-100 dark:hover:bg-violet-900/60 ' +
                 (index === active || index === selected ? 'bg-violet-50 font-semibold text-violet-800 dark:bg-violet-950 dark:text-violet-200' : 'text-slate-700 dark:text-slate-200')}>
               <span className="min-w-0 break-words">{option.label}</span>
