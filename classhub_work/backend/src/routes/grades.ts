@@ -42,7 +42,7 @@ router.get('/', async (req: AuthRequest, res) => {
   if (req.user!.role === 'ALUNO') {
     const [assignments, progress] = await Promise.all([
       pool.query(
-        `SELECT a.id, a.subject_id, a.title, a.due_date, a.max_score, s.score, s.submitted_at
+        `SELECT a.id, a.subject_id, a.title, a.due_date, a.max_score, s.score, s.feedback, s.submitted_at
          FROM assignments a
          LEFT JOIN submissions s ON s.assignment_id = a.id AND s.student_id = $1
          WHERE EXISTS (SELECT 1 FROM subject_enrollments e WHERE e.subject_id=a.subject_id AND e.student_id=$1)
@@ -91,6 +91,7 @@ router.get('/', async (req: AuthRequest, res) => {
           maxScore: Number(a.max_score || 10),
           score: a.score !== null && a.score !== undefined ? Number(a.score) : null,
           submittedAt: a.submitted_at,
+          feedback: a.feedback,
           status: a.submitted_at
             ? a.score !== null && a.score !== undefined
               ? 'GRADED'

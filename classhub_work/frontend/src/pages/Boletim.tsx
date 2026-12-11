@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardList, Download, GraduationCap, PieChart, UsersRound } from 'lucide-react';
 import { api, downloadCsv } from '../lib/api';
@@ -26,6 +27,8 @@ type StudentData = {
       dueDate: string;
       maxScore: number;
       score: number | null;
+      submittedAt: string | null;
+      feedback: string | null;
       status: 'GRADED' | 'SUBMITTED' | 'LATE' | 'PENDING';
     }[];
   }[];
@@ -141,6 +144,7 @@ export default function Boletim() {
         <div className="mb-7">
           <p className="text-violet-600 font-semibold">Desempenho</p>
           <h2 className="section-title mt-1">Boletim</h2>
+          <p className="muted mt-2 text-sm">Cada trabalho corrigido tem o mesmo peso após a conversão para 0 a 10. Quizzes e trabalhos sem nota ficam fora da média.</p>
         </div>
         <div className="grid md:grid-cols-3 gap-4">
           <SkeletonCard />
@@ -184,6 +188,7 @@ export default function Boletim() {
         <div className="mb-7">
           <p className="text-violet-600 font-semibold">Desempenho</p>
           <h2 className="section-title mt-1">Boletim</h2>
+          <p className="muted mt-2 text-sm">Cada trabalho corrigido tem o mesmo peso após a conversão para 0 a 10. Quizzes e trabalhos sem nota ficam fora da média.</p>
           <p className="muted mt-2">
             Olá, {user?.name}. Aqui está o resumo do seu desempenho por disciplina.
           </p>
@@ -255,7 +260,7 @@ export default function Boletim() {
                     <thead>
                       <tr className="text-left text-xs font-semibold text-slate-500">
                         <th className="py-2 pr-4">Trabalho</th>
-                        <th className="py-2 pr-4">Entrega</th>
+                        <th className="py-2 pr-4">Prazo e envio</th>
                         <th className="py-2 pr-4">Nota</th>
                         <th className="py-2">Status</th>
                       </tr>
@@ -265,9 +270,14 @@ export default function Boletim() {
                         const chip = statusChip(a.status);
                         return (
                           <tr key={a.id} className="border-t border-slate-100">
-                            <td className="py-2 pr-4 font-medium">{a.title}</td>
+                                                        <td className="py-2 pr-4 font-medium">
+                              <Link className="text-violet-700 underline-offset-4 hover:underline dark:text-violet-300"
+                                to={'/trabalhos#trabalho-' + a.id}>{a.title}</Link>
+                              {a.feedback && <p className="muted mt-1 whitespace-pre-wrap text-xs font-normal">{a.feedback}</p>}
+                            </td>
                             <td className="py-2 pr-4 text-slate-500">
-                              {new Date(a.dueDate).toLocaleDateString('pt-BR')}
+                                                            <p>Prazo · {new Date(a.dueDate).toLocaleDateString('pt-BR')}</p>
+                              <p>{a.submittedAt ? 'Enviado em ' + new Date(a.submittedAt).toLocaleDateString('pt-BR') : 'Sem entrega'}</p>
                             </td>
                             <td className="py-2 pr-4 font-semibold">
                               {a.score !== null ? `${a.score} / ${a.maxScore}` : '—'}
@@ -300,7 +310,7 @@ export default function Boletim() {
           <p className="text-violet-600 font-semibold">Desempenho</p>
           <h2 className="section-title mt-1">Boletim da turma</h2>
           <p className="muted mt-2">
-            Médias (0–10) de cada aluno por disciplina. Células vazias indicam sem registro.
+            Cada trabalho corrigido é convertido para a escala de 0 a 10 e tem o mesmo peso. Quizzes e trabalhos sem nota ficam fora da média.
           </p>
         </div>
         <button
