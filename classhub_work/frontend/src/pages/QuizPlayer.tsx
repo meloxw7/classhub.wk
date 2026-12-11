@@ -63,7 +63,7 @@ export default function QuizPlayer() {
   const [showResult, setShowResult] = useState(false);
   const [result, setResult] = useState<any>(null);
 
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const timerRef = useRef<number | null>(null);
   const submitLock = useRef(false);
   const savedAnswers = useRef<Record<string, Answer>>({});
   const savingAnswers = useRef<Record<string, Promise<void>>>({});
@@ -73,7 +73,7 @@ export default function QuizPlayer() {
   useEffect(() => {
     if (timerRef.current) clearInterval(timerRef.current);
     if (!quiz?.attempt || timeLeft === null || timeLeft <= 0) return;
-    timerRef.current = setInterval(() => {
+    timerRef.current = window.setInterval(() => {
       const deadline = quiz.attempt?.deadlineAt;
       if (deadline) setTimeLeft(Math.max(0, Math.ceil((Date.parse(deadline) - Date.now()) / 1000)));
     }, 1000);
