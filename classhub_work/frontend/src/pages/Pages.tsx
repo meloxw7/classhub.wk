@@ -1,3 +1,4 @@
+import FilterSelect from '../components/FilterSelect';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
@@ -489,15 +490,8 @@ export function Materials() {
   return (
     <Shell title="Materiais" desc="Encontre e retome os materiais das suas disciplinas.">
       <div className="card mb-5 grid items-end gap-3 p-4 sm:grid-cols-[1fr_1fr_auto]">
-        <label className="min-w-0">
-          <span className="label">Disciplina</span>
-          <select className="input" value={subjectId} onChange={(event) => setSubjectId(event.target.value)}>
-            <option value="">Todas as disciplinas</option>
-            {subjects.map((subject) => (
-              <option key={subject.id} value={subject.id}>{subject.name}</option>
-            ))}
-          </select>
-        </label>
+        <FilterSelect label="Disciplina" value={subjectId} onChange={setSubjectId}
+          options={[{ value: '', label: 'Todas as disciplinas' }, ...subjects.map((subject) => ({ value: subject.id, label: subject.name }))]} />
         <label className="min-w-0">
           <span className="label">Tag</span>
           <input className="input" placeholder="Ex.: prova ou slides" value={tag} onChange={(event) => setTag(event.target.value)} />
@@ -920,17 +914,8 @@ export function Notes() {
       desc="Notas pessoais por disciplina com salvamento automático local e na nuvem."
     >
       <div className="card p-5">
-        <select
-          className="input mb-4"
-          value={subjectId}
-          onChange={(e) => setSubjectId(e.target.value)}
-        >
-          {subjects.map((subject) => (
-            <option key={subject.id} value={subject.id}>
-              {subject.name}
-            </option>
-          ))}
-        </select>
+        <FilterSelect label="Disciplina" className="mb-4" value={subjectId} onChange={setSubjectId}
+          options={subjects.map((subject) => ({ value: subject.id, label: subject.name }))} />
 
         <textarea
           className="input min-h-[480px]"
@@ -1126,22 +1111,10 @@ export function Agenda() {
       desc="Provas, prazos e eventos. Marcações de alunos são individuais; professores escolhem os destinatários."
     >
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <label className="flex min-w-32 flex-1 flex-col gap-1 text-sm">
-          Disciplina
-          <select className="input" value={agendaSubject} onChange={(event) => setAgendaSubject(event.target.value)}>
-            <option value="">Todas as disciplinas</option>
-            {subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-          </select>
-        </label>
-        <label className="flex min-w-32 flex-1 flex-col gap-1 text-sm">
-          Tipo de evento
-          <select className="input" value={agendaType} onChange={(event) => setAgendaType(event.target.value)}>
-            <option value="">Todos os tipos</option>
-            {Array.from(new Set<string>(items.map((event) => event.type))).map((type) =>
-              <option key={type} value={type}>{type}</option>
-            )}
-          </select>
-        </label>
+        <FilterSelect label="Disciplina" className="min-w-32 flex-1" value={agendaSubject} onChange={setAgendaSubject}
+          options={[{ value: '', label: 'Todas as disciplinas' }, ...subjects.map((subject) => ({ value: subject.id, label: subject.name }))]} />
+        <FilterSelect label="Tipo de evento" className="min-w-32 flex-1" value={agendaType} onChange={setAgendaType}
+          options={[{ value: '', label: 'Todos os tipos' }, ...Array.from(new Set<string>(items.map((event) => event.type))).map((type) => ({ value: type, label: type }))]} />
         <button type="button" className="btn-secondary lg:hidden" aria-expanded={showCalendar}
           aria-controls="agenda-month" onClick={() => setShowCalendar(!showCalendar)}>
           {showCalendar ? 'Ocultar calendário' : 'Calendário mensal'}
@@ -1726,16 +1699,15 @@ export function Assignments() {
   return (
     <Shell title="Trabalhos" desc="Entregas, correções, notas e feedback.">
       {user?.role === 'ALUNO' && (
-        <label className="mb-4 block max-w-xs text-sm">
-          Situação da entrega
-          <select className="input" value={statusFilter} onChange={(event) => setParams(event.target.value ? { situacao: event.target.value } : {})}>
-            <option value="">Todos os trabalhos</option>
-            <option value="Pendente">Pendentes</option>
-            <option value="Atrasado">Atrasados</option>
-            <option value="Enviado">Enviados</option>
-            <option value="Corrigido">Corrigidos</option>
-          </select>
-        </label>
+        <FilterSelect label="Situação da entrega" className="mb-4 max-w-xs" value={statusFilter}
+          onChange={(value) => setParams(value ? { situacao: value } : {})}
+          options={[
+            { value: '', label: 'Todos os trabalhos' },
+            { value: 'Pendente', label: 'Pendentes' },
+            { value: 'Atrasado', label: 'Atrasados' },
+            { value: 'Enviado', label: 'Enviados' },
+            { value: 'Corrigido', label: 'Corrigidos' },
+          ]} />
       )}
       {!loading && statusFilter && items.length > 0 && !visibleAssignments.length && (
         <EmptyState icon={ClipboardCheck} title="Nenhum trabalho neste filtro" text="Selecione outra situação para ver mais trabalhos." />
