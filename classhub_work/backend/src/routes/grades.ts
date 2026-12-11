@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Router } from 'express';
 import { pool } from '../lib/db';
 import { auth, role, AuthRequest } from '../middleware/auth';
@@ -9,15 +10,44 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-router.get('/export', role('PROFESSOR'), async (req: AuthRequest, res) => {
-  const result = await pool.query(
-    `SELECT u.name,u.email,s.name AS subject,COUNT(sub.id)::int AS submitted,
-            COUNT(sub.score)::int AS graded,AVG(sub.score / NULLIF(a.max_score,0) * 10)::float AS avg
-     FROM subjects s JOIN subject_enrollments e ON e.subject_id=s.id JOIN users u ON u.id=e.student_id
-     LEFT JOIN assignments a ON a.subject_id=s.id
-     LEFT JOIN submissions sub ON sub.assignment_id=a.id AND sub.student_id=u.id
-     WHERE s.professor_id=$1 GROUP BY s.id,u.id ORDER BY u.name,s.name`, [req.user!.id]
+const gradeFilters = z.object({
+  subjectId: z.uuid().optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  status: z.enum(['pending', 'graded', 'missing']).optional(),
+}).refine(({ from, to }) => !from || !to || from <= to);
+
+async function professorGrades(uid: string, filters: z.infer<typeof gradeFilters>) {
+  return pool.query<{
+    student_id: string; name: string; email: string;
+    subject_id: string; subject: string; total: number; submitted: number; graded: number; avg: number | null;
+  }>(
+    `WITH totals AS (
+      SELECT u.id AS student_id, u.name, u.email, s.id AS subject_id, s.name AS subject,
+             COUNT(a.id)::int AS total, COUNT(sub.id)::int AS submitted, COUNT(sub.score)::int AS graded,
+             AVG(sub.score / NULLIF(a.max_score,0) * 10)::float AS avg
+      FROM subjects s JOIN subject_enrollments e ON e.subject_id=s.id JOIN users u ON u.id=e.student_id
+      LEFT JOIN assignments a ON a.subject_id=s.id
+        AND ($3::date IS NULL OR a.due_date >= ($3::date::timestamp AT TIME ZONE 'America/Recife'))
+        AND ($4::date IS NULL OR a.due_date < (($4::date + 1)::timestamp AT TIME ZONE 'America/Recife'))
+      LEFT JOIN submissions sub ON sub.assignment_id=a.id AND sub.student_id=u.id
+      WHERE s.professor_id=$1 AND ($2::uuid IS NULL OR s.id=$2)
+      GROUP BY s.id,u.id
+    )
+    SELECT * FROM totals
+    WHERE $5::text IS NULL
+      OR ($5='pending' AND submitted > graded)
+      OR ($5='graded' AND graded > 0)
+      OR ($5='missing' AND total > submitted)
+    ORDER BY name, subject, student_id, subject_id`,
+    [uid, filters.subjectId ?? null, filters.from ?? null, filters.to ?? null, filters.status ?? null]
   );
+}
+
+router.get('/export', role('PROFESSOR'), async (req: AuthRequest, res) => {
+  const filters = gradeFilters.safeParse(req.query);
+  if (!filters.success) return res.status(400).json({ message: 'Filtros ou período inválidos.' });
+  const result = await professorGrades(req.user!.id, filters.data);
   function csvField(value: string): string {
     const safe = /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
     return '"' + safe.replace(/"/g, '""') + '"';
@@ -138,58 +168,31 @@ router.get('/', async (req: AuthRequest, res) => {
     return;
   }
 
-  const [students, subs, assignmentsBySubject, pendingGrading] = await Promise.all([
-    pool.query(`SELECT DISTINCT u.id,u.name,u.email FROM users u JOIN subject_enrollments e ON e.student_id=u.id
-                JOIN subjects s ON s.id=e.subject_id WHERE s.professor_id=$1 ORDER BY u.name`, [uid]),
-    pool.query(
-      `SELECT s.student_id, a.subject_id,
-              COUNT(s.id)::int submitted,
-              COUNT(s.score)::int graded,
-              AVG(s.score / NULLIF(a.max_score,0) * 10)::float avg
-       FROM submissions s JOIN assignments a ON a.id = s.assignment_id
-       JOIN subjects d ON d.id=a.subject_id
-       JOIN subject_enrollments e ON e.subject_id=d.id AND e.student_id=s.student_id
-       WHERE d.professor_id=$1 GROUP BY s.student_id, a.subject_id`, [uid]
-    ),
-    pool.query('SELECT a.subject_id, COUNT(*)::int total FROM assignments a JOIN subjects s ON s.id=a.subject_id WHERE s.professor_id=$1 GROUP BY a.subject_id', [uid]),
-    pool.query(
-      `SELECT a.subject_id, COUNT(*)::int pending
-       FROM submissions s JOIN assignments a ON a.id = s.assignment_id
-       JOIN subjects d ON d.id=a.subject_id
-       JOIN subject_enrollments e ON e.subject_id=d.id AND e.student_id=s.student_id
-       WHERE s.score IS NULL AND d.professor_id=$1 GROUP BY a.subject_id`, [uid]
-    ),
-  ]);
-
-  const subsMap = new Map(subs.rows.map((r: any) => [`${r.student_id}:${r.subject_id}`, r]));
-  const assignMap = new Map(assignmentsBySubject.rows.map((r: any) => [r.subject_id, r.total]));
-  const pendMap = new Map(pendingGrading.rows.map((r: any) => [r.subject_id, r.pending]));
-
+  const filters = gradeFilters.safeParse(req.query);
+  if (!filters.success) return res.status(400).json({ message: 'Filtros ou período inválidos.' });
+  const { rows } = await professorGrades(uid, filters.data);
+  const students = new Map<string, {
+    id: string; name: string; email: string; grades: Record<string, { submitted: number; graded: number; avg: number | null }>;
+  }>();
+  const totals = new Map<string, { assignments: number; pendingGrading: number }>();
+  for (const row of rows) {
+    let student = students.get(row.student_id);
+    if (!student) {
+      student = { id: row.student_id, name: row.name, email: row.email, grades: {} };
+      students.set(row.student_id, student);
+    }
+    student.grades[row.subject_id] = {
+      submitted: row.submitted, graded: row.graded, avg: row.avg === null ? null : round1(row.avg),
+    };
+    const pendingGrading = (totals.get(row.subject_id)?.pendingGrading ?? 0) + row.submitted - row.graded;
+    totals.set(row.subject_id, { assignments: row.total, pendingGrading });
+  }
   res.json({
     role: 'PROFESSOR',
-    subjects: subjects.rows.map((s: any) => ({
-      id: s.id,
-      name: s.name,
-      code: s.code,
-      assignments: assignMap.get(s.id) || 0,
-      pendingGrading: pendMap.get(s.id) || 0,
-    })),
-    students: students.rows.map((u: any) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      grades: Object.fromEntries(
-        subjects.rows.map((s: any) => {
-          const g = subsMap.get(`${u.id}:${s.id}`);
-          return [
-            s.id,
-            g
-              ? { submitted: g.submitted, graded: g.graded, avg: g.avg !== null ? round1(g.avg) : null }
-              : { submitted: 0, graded: 0, avg: null },
-          ];
-        })
-      ),
-    })),
+    subjects: subjects.rows.filter((subject) => !filters.data.subjectId || subject.id === filters.data.subjectId)
+      .map((subject) => ({ ...subject, ...(totals.get(subject.id) ?? { assignments: 0, pendingGrading: 0 }) })),
+    subjectOptions: subjects.rows,
+    students: [...students.values()],
   });
 });
 

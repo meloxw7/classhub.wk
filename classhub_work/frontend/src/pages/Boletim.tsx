@@ -36,6 +36,7 @@ type StudentData = {
 
 type ProfessorData = {
   role: 'PROFESSOR';
+  subjectOptions: { id: string; name: string }[];
   subjects: {
     id: string;
     name: string;
@@ -119,24 +120,26 @@ export default function Boletim() {
   const { user } = useAuth();
   const toast = useToast();
   const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState({ subjectId: '', from: '', to: '', status: '' });
+  const [applied, setApplied] = useState('');
+  const [loaded, setLoaded] = useState<string | null>(null);
   const [data, setData] = useState<StudentData | ProfessorData | null>(null);
 
   useEffect(() => {
     let mounted = true;
     api
-      .get('/grades')
+      .get('/grades' + (applied ? '?' + applied : ''))
       .then((r) => {
-        if (mounted) setData(r.data);
+        if (mounted) { setData(r.data); setLoaded(applied); }
       })
-      .catch(() => toast.error('Não foi possível carregar o boletim.'))
+      .catch(() => { if (mounted) toast.error('Não foi possível carregar o boletim.'); })
       .finally(() => {
         if (mounted) setLoading(false);
       });
     return () => {
       mounted = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [applied, toast]);
 
   if (loading) {
     return (
@@ -315,9 +318,10 @@ export default function Boletim() {
         </div>
         <button
           className="btn-secondary shrink-0"
+          disabled={loaded !== applied || !prof.students.length}
           onClick={async () => {
             try {
-              await downloadCsv('/grades/export', 'boletim-classhub.csv');
+              await downloadCsv('/grades/export' + (applied ? '?' + applied : ''), 'boletim-classhub.csv');
               toast.success('CSV exportado.');
             } catch {
               toast.error('Não foi possível exportar o CSV.');
@@ -329,11 +333,43 @@ export default function Boletim() {
         </button>
       </div>
 
+      <form className="card mb-5 grid items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-5" onSubmit={(event) => {
+        event.preventDefault();
+        if (filters.from && filters.to && filters.from > filters.to) {
+          toast.error('A data final deve ser igual ou posterior à inicial.');
+          return;
+        }
+        const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => Boolean(value)));
+        setApplied(query.toString());
+      }}>
+        <label className="text-sm">Turma
+          <select className="input" value={filters.subjectId} onChange={(event) => setFilters({ ...filters, subjectId: event.target.value })}>
+            <option value="">Todas as turmas</option>
+            {(prof.subjectOptions ?? prof.subjects).map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Prazo a partir de
+          <input className="input" type="date" value={filters.from} onChange={(event) => setFilters({ ...filters, from: event.target.value })} />
+        </label>
+        <label className="text-sm">Prazo até
+          <input className="input" type="date" value={filters.to} onChange={(event) => setFilters({ ...filters, to: event.target.value })} />
+        </label>
+        <label className="text-sm">Situação
+          <select className="input" value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}>
+            <option value="">Todas</option>
+            <option value="pending">Aguardando correção</option>
+            <option value="graded">Com trabalho corrigido</option>
+            <option value="missing">Com trabalho sem entrega</option>
+          </select>
+        </label>
+        <button type="submit" className="btn-primary">Aplicar filtros</button>
+      </form>
+      {loaded !== applied && <p role="status" className="muted mb-3">A seleção ainda não foi carregada. A tabela mostra a última consulta.</p>}
       {prof.subjects.length === 0 || prof.students.length === 0 ? (
         <EmptyState
           icon={UsersRound}
-          title="Sem dados para o boletim"
-          text="Cadastre alunos, disciplinas e registre entregas para preencher a matriz."
+          title="Nenhum aluno nesta seleção"
+          text="Ajuste os filtros ou confira as matrículas da turma."
         />
       ) : (
         <div className="card p-0 overflow-x-auto">
@@ -364,7 +400,8 @@ export default function Boletim() {
                     <div className="text-xs text-slate-400">{st.email}</div>
                   </td>
                   {prof.subjects.map((s) => {
-                    const g = st.grades[s.id] || { submitted: 0, graded: 0, avg: null };
+                    const g = st.grades[s.id];
+                    if (!g) return <td key={s.id} className="p-4 text-slate-400">—</td>;
                     return (
                       <td key={s.id} className="p-4">
                         <div
