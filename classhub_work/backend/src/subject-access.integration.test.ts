@@ -114,3 +114,49 @@ it('isola duas turmas, preserva a nota anterior no reenvio e limita o CSV ao pro
   }
 }, 45_000);
 
+
+it('preserva imagem e áudio de mensagens no banco e só os entrega aos participantes', async () => {
+  const sender = await account('dm-sender@example.com');
+  const recipient = await account('dm-recipient@example.com');
+  const outsider = await account('dm-outsider@example.com');
+  const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWcQAAAAASUVORK5CYII=', 'base64');
+  const wav = Buffer.alloc(60);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+
+  const send = (type: string, data: Buffer, name: string) => sender.post('/direct/upload')
+    .field('recipientId', recipient.id).field('type', type).field('durationMs', '6000')
+    .attach('file', data, name).expect(201);
+
+  const photo = (await send('IMAGE', image, 'foto.png')).body;
+  const voice = (await send('AUDIO', wav, 'voz.wav')).body;
+  const { existsSync } = await import('node:fs');
+  expect(existsSync(photo.filePath)).toBe(false);
+  expect(existsSync(voice.filePath)).toBe(false);
+  const stored = await fixture.db!.query('SELECT count(*)::int AS count FROM direct_message_media WHERE message_id IN ($1,$2)', [photo.id, voice.id]);
+  expect(stored.rows[0]).toMatchObject({ count: 2 });
+  const url = (message: { filePath: string }) => '/files/' + message.filePath;
+  const downloaded = await recipient.get(url(photo)).expect('Content-Type', 'image/png').expect(200);
+  expect(downloaded.body).toEqual(image);
+  await sender.get(url(photo)).expect(200);
+  await outsider.get(url(photo)).expect(404);
+  await outsider.get(url(voice)).expect(404);
+  const partial = await recipient.get(url(voice)).set('Range', 'bytes=0-11')
+    .expect('Content-Range', 'bytes 0-11/' + wav.length).expect('Content-Type', 'audio/wav').expect(206);
+  expect(Number(partial.headers['content-length'])).toBe(12);
+  await recipient.get(url(voice)).set('Range', 'bytes=999-').expect(416);
+  expect((await recipient.get('/direct/' + sender.id).expect(200)).body.messages).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: photo.id, filePath: photo.filePath }),
+    expect.objectContaining({ id: voice.id, durationMs: 6000 }),
+  ]));
+}, 45_000);

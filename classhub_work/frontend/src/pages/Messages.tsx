@@ -8,13 +8,13 @@ import {
   MessagesSquare,
   Send,
   Square,
-  Play,
 } from 'lucide-react';
 import { api, fileUrl, refreshSession, getRealtimeConnection } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../components/Toast';
 import { EmptyState, Skeleton } from '../components/Feedback';
 import UserAvatar from '../components/UserAvatar';
+import { MessageAudio, MessageImage } from '../components/MessageMedia';
 
 type DmMessage = {
   id: string;
@@ -39,13 +39,6 @@ function formatPreview(message: DmMessage) {
   if (message.type === 'IMAGE') return '📷 Imagem';
   if (message.type === 'AUDIO') return '🎤 Áudio';
   return message.content;
-}
-
-function formatDuration(ms?: number | null) {
-  const total = Math.round((ms || 0) / 1000);
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
 export default function Messages() {
@@ -348,30 +341,12 @@ export default function Messages() {
     }
   }
 
-  function renderMessage(message: DmMessage) {
+  function renderMessage(message: DmMessage, mine: boolean) {
     if (message.type === 'IMAGE' && message.filePath) {
-      return (
-        <a href={fileUrl(message.filePath)} target="_blank" rel="noreferrer">
-          <img
-            src={fileUrl(message.filePath)}
-            alt="Imagem enviada"
-            className="rounded-xl max-w-[220px] max-h-[220px] object-cover"
-          />
-        </a>
-      );
+      return <MessageImage src={fileUrl(message.filePath)} />;
     }
     if (message.type === 'AUDIO' && message.filePath) {
-      return (
-        <div className="flex items-center gap-2">
-          <span className="p-1.5 rounded-lg bg-white/20">
-            <Play size={12} />
-          </span>
-          <audio controls src={fileUrl(message.filePath)} className="!h-8 max-w-[200px]" />
-          {message.durationMs ? (
-            <span className="text-[10px] opacity-80">{formatDuration(message.durationMs)}</span>
-          ) : null}
-        </div>
-      );
+      return <MessageAudio src={fileUrl(message.filePath)} durationMs={message.durationMs} mine={mine} />;
     }
     return <p className="text-sm break-words">{message.content}</p>;
   }
@@ -508,15 +483,15 @@ export default function Messages() {
                       className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
-                        className={`rounded-2xl px-4 py-2 max-w-[75%] ${
+                        className={`rounded-2xl min-w-0 ${message.type === 'IMAGE' ? 'p-1.5 max-w-[85%]' : message.type === 'AUDIO' ? 'px-3 py-2 max-w-[88%]' : 'px-4 py-2 max-w-[75%]'} ${
                           mine
                             ? 'bg-violet-600 text-white rounded-br-sm'
                             : 'bg-white dark:bg-[#1b1b24] border border-slate-200 dark:border-slate-700 rounded-bl-sm'
                         }`}
                       >
-                        {renderMessage(message)}
+                        {renderMessage(message, mine)}
                         <p
-                          className={`text-[10px] mt-1 ${mine ? 'text-violet-200' : 'text-slate-400'}`}
+                          className={`text-[10px] mt-1 ${message.type === 'IMAGE' ? 'px-2 pb-0.5' : ''} ${mine ? 'text-violet-200' : 'text-slate-400'}`}
                         >
                           {new Date(message.createdAt).toLocaleTimeString('pt-BR', {
                             hour: '2-digit',

@@ -1,45 +1,16 @@
 import { Router } from 'express';
 import multer from 'multer';
-import fs from 'fs';
 import path from 'path';
 import { pool } from '../lib/db';
 import { auth, AuthRequest } from '../middleware/auth';
 import { logger } from '../lib/logger';
 import { randomUUID } from 'crypto';
+import { fileTypeFromBuffer } from 'file-type';
+import { ensureDirectSchema } from '../lib/directSchema';
 const router = Router();
 router.use(auth);
-const ENSURE_SQL = `
-CREATE TABLE IF NOT EXISTS direct_messages (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  recipient_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  type VARCHAR(10) NOT NULL DEFAULT 'TEXT' CHECK (type IN ('TEXT','IMAGE','AUDIO')),
-  content TEXT NOT NULL DEFAULT '',
-  file_path TEXT,
-  file_name TEXT,
-  file_size BIGINT,
-  duration_ms INTEGER,
-  read_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_dm_sender ON direct_messages(sender_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_dm_recipient ON direct_messages(recipient_id, read_at, created_at DESC);
-`;
-let schemaPromise: Promise<void> | null = null;
-function ensureSchema(): Promise<void> {
-  if (!schemaPromise) {
-    schemaPromise = pool
-      .query(ENSURE_SQL)
-      .then(() => undefined)
-      .catch((error) => {
-        schemaPromise = null;
-        throw error;
-      });
-  }
-  return schemaPromise;
-}
 router.use((_req, res, next) => {
-  ensureSchema().then(next).catch((error) => {
+  ensureDirectSchema().then(next).catch((error) => {
     logger.error({ err: error }, 'Falha ao preparar tabelas de mensagens diretas');
     res.status(500).json({ message: 'Mensagens diretas indisponíveis' });
   });
@@ -47,11 +18,7 @@ router.use((_req, res, next) => {
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png'];
 const AUDIO_EXTENSIONS = ['.webm', '.ogg', '.mp3', '.m4a', '.wav'];
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: 'uploads/',
-    filename: (_, f, cb) =>
-      cb(null, `dm-${randomUUID()}${path.extname(f.originalname).toLowerCase()}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (req, f, cb) => {
     const type = String((req as AuthRequest).body?.type || '').toUpperCase();
@@ -73,6 +40,15 @@ function validMedia(type: string, originalName: string) {
   if (type === 'IMAGE') return IMAGE_EXTENSIONS.includes(ext);
   if (type === 'AUDIO') return AUDIO_EXTENSIONS.includes(ext);
   return false;
+}
+function mediaMimeType(type: string, extension: string, detected?: string): string | undefined {
+  if (type === 'IMAGE') return detected === 'image/jpeg' || detected === 'image/png' ? detected : undefined;
+  if (extension === '.webm' && (detected === 'video/webm' || detected === 'audio/webm')) return 'audio/webm';
+  if (extension === '.m4a' && (detected === 'video/mp4' || detected === 'audio/mp4' || detected === 'audio/x-m4a')) return 'audio/mp4';
+  if (extension === '.ogg' && (detected === 'audio/ogg' || detected === 'application/ogg')) return 'audio/ogg';
+  if (extension === '.wav' && (detected === 'audio/wav' || detected === 'audio/x-wav')) return 'audio/wav';
+  if (extension === '.mp3' && detected === 'audio/mpeg') return detected;
+  return undefined;
 }
 async function assertPartner(me: string, partner: string) {
   if (partner === me) throw { status: 400, message: 'Você não pode conversar consigo mesmo' };
@@ -180,20 +156,30 @@ router.post('/upload', upload.single('file'), async (req: AuthRequest, res) => {
     const partner = await assertPartner(me, String(recipientId || ''));
     const mediaType = String(type).toUpperCase();
     if (!validMedia(mediaType, file.originalname)) {
-      fs.promises.unlink(path.resolve(file.path)).catch(() => {});
       return res.status(400).json({ message: 'Tipo ou formato de mídia inválido' });
     }
+    const extension = path.extname(file.originalname).toLowerCase();
+    const detected = await fileTypeFromBuffer(file.buffer);
+    const mimeType = mediaMimeType(mediaType, extension, detected?.mime);
+    if (!mimeType) return res.status(400).json({ message: 'Conteúdo de mídia inválido' });
     const r = await pool.query(
-      `INSERT INTO direct_messages(sender_id,recipient_id,type,content,file_path,file_name,file_size,duration_ms)
-       VALUES($1,$2,$3,'',$4,$5,$6,$7) RETURNING *`,
+      `WITH message AS (
+         INSERT INTO direct_messages(sender_id,recipient_id,type,content,file_path,file_name,file_size,duration_ms)
+         VALUES($1,$2,$3,'',$4,$5,$6,$7) RETURNING *
+       ), media AS (
+         INSERT INTO direct_message_media(message_id,mime_type,data)
+         SELECT id,$8,$9 FROM message RETURNING message_id
+       ) SELECT message.* FROM message JOIN media ON media.message_id=message.id`,
       [
         me,
         partner.id,
         mediaType,
-        file.path.replace(/\\/g, '/'),
+        'uploads/dm-' + randomUUID() + extension,
         file.originalname,
         file.size,
         Number(durationMs) || null,
+        mimeType,
+        file.buffer,
       ]
     );
     res.status(201).json(toMessage(r.rows[0]));

@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { pool } from '../lib/db';
 import { auth, AuthRequest } from '../middleware/auth';
+import { ensureDirectSchema } from '../lib/directSchema';
 const router = Router();
 router.use(auth);
 const uploadDir = path.resolve('uploads');
@@ -35,6 +36,32 @@ router.get(/^\/(.+)$/, async (req: AuthRequest, res) => {
   if (!canAccess) {
     return res.status(404).json({ message: 'Arquivo não encontrado' });
   }
+  if (normalizedPath.startsWith('dm-')) {
+    await ensureDirectSchema();
+    const stored = await pool.query(
+      `SELECT media.mime_type, media.data FROM direct_message_media media
+       JOIN direct_messages dm ON dm.id=media.message_id
+       WHERE (dm.sender_id=$1 OR dm.recipient_id=$1) AND dm.file_path=ANY($2::text[])`,
+      [req.user!.id, [normalizedPath, 'uploads/' + normalizedPath]]
+    );
+    if (stored.rowCount) {
+      const { mime_type, data } = stored.rows[0] as { mime_type: string; data: Buffer };
+      const bytes = Buffer.from(data);
+      res.setHeader('Content-Type', mime_type);
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Accept-Ranges', 'bytes');
+      const ranges = req.range(bytes.length);
+      if (ranges === -1) return res.status(416).set('Content-Range', 'bytes */' + bytes.length).end();
+      if (Array.isArray(ranges) && ranges.type === 'bytes' && ranges.length === 1) {
+        const { start, end } = ranges[0];
+        return res.status(206)
+          .set('Content-Range', 'bytes ' + start + '-' + end + '/' + bytes.length)
+          .set('Content-Length', String(end - start + 1)).end(bytes.subarray(start, end + 1));
+      }
+      return res.set('Content-Length', String(bytes.length)).end(bytes);
+    }
+  }
   const stat = await fs.promises.stat(fullPath).catch(() => null);
   if (!stat?.isFile()) return res.status(404).json({ message: 'Arquivo não encontrado' });
   const ext = path.extname(fullPath).toLowerCase();
@@ -46,7 +73,8 @@ router.get(/^\/(.+)$/, async (req: AuthRequest, res) => {
     '.gif': 'image/gif',
     '.webp': 'image/webp',
     '.mp4': 'video/mp4',
-    '.webm': 'video/webm',
+    '.webm': normalizedPath.startsWith('dm-') ? 'audio/webm' : 'video/webm',
+    '.m4a': 'audio/mp4',
     '.mp3': 'audio/mpeg',
     '.wav': 'audio/wav',
     '.ogg': 'audio/ogg',
@@ -63,8 +91,6 @@ router.get(/^\/(.+)$/, async (req: AuthRequest, res) => {
   res.setHeader('Content-Type', mimeType);
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Length', stat.size);
-  const fileStream = fs.createReadStream(fullPath);
-  fileStream.pipe(res);
+  res.sendFile(fullPath, { cacheControl: false });
 });
 export default router;
