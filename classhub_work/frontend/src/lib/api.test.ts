@@ -14,7 +14,10 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('fileUrl', () => {
   it('usa a rota de arquivos protegida e normaliza caminhos do Windows', async () => {
@@ -34,7 +37,34 @@ describe('sessão da API', () => {
       return { status: 201, data: {} };
     });
     await api.post('/auth/register', {});
-    expect(get).toHaveBeenCalledWith('http://localhost:4000/api/auth/csrf', { withCredentials: true });
+    expect(get).toHaveBeenCalledWith('http://localhost:4000/api/auth/csrf', { withCredentials: true, timeout: 40000 });
+  });
+
+  it('aguarda quando o servidor ainda está iniciando', async () => {
+    vi.useFakeTimers();
+    const { prepareLogin, api } = await import('./api');
+    const get = vi.spyOn(axios, 'get')
+      .mockResolvedValueOnce({ data: '<html>Iniciando...</html>' })
+      .mockResolvedValueOnce({ data: { token: 'csrf-ready' } });
+    const ready = prepareLogin();
+    await vi.advanceTimersByTimeAsync(2000);
+    await ready;
+    api.defaults.adapter = adapter((config) => {
+      expect(config.headers.get('X-CSRF-Token')).toBe('csrf-ready');
+      return { status: 200, data: {} };
+    });
+    await api.post('/auth/login', {});
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('confere a disponibilidade novamente quando o token em cache fica antigo', async () => {
+    vi.useFakeTimers();
+    const { prepareLogin, getCsrfToken } = await import('./api');
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: { token: 'csrf-ready' } });
+    await getCsrfToken();
+    await vi.advanceTimersByTimeAsync(60001);
+    await prepareLogin();
+    expect(get).toHaveBeenCalledTimes(2);
   });
 
   it('renova a sessão por cookie e repete uma requisição que recebeu 401', async () => {

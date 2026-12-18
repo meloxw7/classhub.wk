@@ -1,6 +1,7 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { ArrowRight, GraduationCap, Loader2, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { getCsrfToken, prepareLogin } from '../lib/api';
 import { Navigate, Link, useLocation } from 'react-router-dom';
 import PasswordInput from '../components/PasswordInput';
 
@@ -15,6 +16,11 @@ export default function Login() {
     [loading, setLoading] = useState(false);
   const [needsCode, setNeedsCode] = useState(false);
   const [code, setCode] = useState('');
+  const [connecting, setConnecting] = useState(false);
+
+  useEffect(() => {
+    if (!user) void getCsrfToken(60000).catch(() => {});
+  }, [user]);
 
   const from = state?.from ?? params.get('from');
   const destination = typeof from === 'string' && /^\/(?![/\\])/.test(from) ? from : '/';
@@ -24,7 +30,10 @@ export default function Login() {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setConnecting(true);
     try {
+      await prepareLogin();
+      setConnecting(false);
       const normalizedCode = code.trim();
       const challenge = !needsCode ? undefined : /^\d{6}$/.test(normalizedCode)
         ? { twoFactorToken: normalizedCode }
@@ -37,6 +46,7 @@ export default function Login() {
       }
       setError(e.response?.data?.message || 'Não foi possível conectar ao ClassHub. Tente novamente em instantes.');
     } finally {
+      setConnecting(false);
       setLoading(false);
     }
   }
@@ -72,6 +82,11 @@ export default function Login() {
             {params.get('expired') === '1' && !error && (
               <p role="status" className="mb-5 rounded-xl bg-violet-50 p-3 text-sm text-violet-900 dark:bg-violet-950 dark:text-violet-100">
                 Sua sessão expirou. Entre novamente para continuar.
+              </p>
+            )}
+            {connecting && (
+              <p role="status" className="mb-5 rounded-xl bg-violet-50 p-3 text-sm text-violet-900 dark:bg-violet-950 dark:text-violet-100">
+                Conectando ao servidor. Se ele estiver iniciando, isso pode levar cerca de dois minutos.
               </p>
             )}
             {error && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">{error}</p>}
@@ -111,7 +126,7 @@ export default function Login() {
 
             <button type="submit" disabled={loading} className="btn-primary mt-4 min-h-11 w-full justify-center">
               {loading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
-              {loading ? 'Verificando...' : needsCode ? 'Verificar código' : 'Entrar'}
+              {connecting ? 'Conectando...' : loading ? 'Verificando...' : needsCode ? 'Verificar código' : 'Entrar'}
             </button>
             <p className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
               Ainda não tem conta?{' '}

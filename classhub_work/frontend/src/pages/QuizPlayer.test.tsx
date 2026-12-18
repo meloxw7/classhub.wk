@@ -40,7 +40,7 @@ it('abre um quiz publicado, envia a resposta e mostra a nota ao finalizar', asyn
     </MemoryRouter>
   );
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Iniciar Quiz' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Iniciar quiz' }));
   fireEvent.click(await screen.findByRole('button', { name: /Uma biblioteca JavaScript/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Finalizar Quiz' }));
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('100.0%')));

@@ -14,20 +14,36 @@ export function fileUrl(path: string) {
 }
 
 let csrfRequest: Promise<string> | null = null;
-let csrfToken: { value: string; validUntil: number } | undefined;
+let csrfToken: { value: string; fetchedAt: number } | undefined;
 
-export function getCsrfToken(): Promise<string> {
-  if (csrfToken && Date.now() < csrfToken.validUntil) return Promise.resolve(csrfToken.value);
+export function getCsrfToken(maxAgeMs = 23 * 60 * 60 * 1000): Promise<string> {
+  if (csrfToken && Date.now() - csrfToken.fetchedAt < maxAgeMs) return Promise.resolve(csrfToken.value);
   csrfRequest ??= axios
-    .get<{ token: string }>(`${baseURL}/auth/csrf`, { withCredentials: true })
+    .get<{ token: string }>(`${baseURL}/auth/csrf`, { withCredentials: true, timeout: 40000 })
     .then(({ data }) => {
-      csrfToken = { value: data.token, validUntil: Date.now() + 23 * 60 * 60 * 1000 };
+      if (typeof data?.token !== 'string' || !data.token) {
+        throw new Error('A API ainda não está pronta.');
+      }
+      csrfToken = { value: data.token, fetchedAt: Date.now() };
       return data.token;
     })
     .finally(() => {
       csrfRequest = null;
     });
   return csrfRequest;
+}
+
+export async function prepareLogin(): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await getCsrfToken(60000);
+      return;
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      if (attempt === 2 || (status !== undefined && status < 500 && status !== 408)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
 }
 
 api.interceptors.request.use(async (config) => {
